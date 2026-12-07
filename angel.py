@@ -25,7 +25,7 @@ import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, "angel_config.json")
-CACHE = os.path.join(HERE, "cache")
+CACHE = os.path.join("/tmp" if os.environ.get("VERCEL") else HERE, "cache")  # Vercel: only /tmp is writable
 BASE = "https://apiconnect.angelone.in"
 MASTER_URL = "https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json"
 FIELDS = ("api_key", "client_code", "mpin", "totp_secret")
@@ -96,7 +96,7 @@ class Master:
                     f.write(raw)
             with open(path, "rb") as f:
                 rows = json.loads(f.read())
-            eq, fno, nfo_sym = {}, {}, {}
+            eq, fno, nfo_sym, nfo_meta = {}, {}, {}, {}
             today = now_ist().date()
             for r in rows:
                 seg, it = r["exch_seg"], r["instrumenttype"]
@@ -110,6 +110,8 @@ class Master:
                     if exp < today or "NSETEST" in r["name"]:
                         continue
                     nfo_sym[r["symbol"]] = r["token"]
+                    nfo_meta[r["symbol"]] = (r["name"], exp.isoformat(), float(r["strike"]) / 100.0,
+                                             "FUT" if it.startswith("FUT") else r["symbol"][-2:], int(float(r["lotsize"])), r["token"])
                     u = fno.setdefault(r["name"], {"futs": [], "opts": {}, "lot": int(float(r["lotsize"])),
                                                    "index": it.endswith("IDX")})
                     if it.startswith("FUT"):
@@ -119,7 +121,7 @@ class Master:
                             (float(r["strike"]) / 100.0, r["symbol"][-2:], r["token"], r["symbol"], r["expiry"]))
             for u in fno.values():
                 u["futs"].sort()
-            self.eq, self.fno, self.nfo_sym = eq, fno, nfo_sym
+            self.eq, self.fno, self.nfo_sym, self.nfo_meta = eq, fno, nfo_sym, nfo_meta
             self.eq_by_token = {v: k for k, v in eq.items()}
             self.ready = True
 

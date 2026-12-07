@@ -93,6 +93,19 @@ canvas{display:block;width:100%;height:100%}
 .row{display:flex;gap:6px;padding:8px 12px}
 input,select{background:#0b1217;border:1px solid var(--line);color:var(--t);padding:7px;border-radius:7px;font:inherit;min-width:0}
 input:focus{outline:0;border-color:var(--g)}
+/* F&O trade */
+#ft{display:grid;grid-template-columns:330px 1fr 380px;gap:10px}
+#ft .col{display:flex;flex-direction:column;gap:10px;min-height:0}
+#ftchain{overflow:auto;flex:1}#ftchain table{width:100%;font-size:11px}#ftchain td{padding:3px 5px;border-bottom:1px solid #0f1a20;text-align:center}
+#ftchain td.px{cursor:pointer;font-weight:700;transition:background .3s}#ftchain td.px:hover{outline:1px solid var(--g)}
+#ftchain td.sel{outline:2px solid var(--y)!important}#ftchain tr.atm td.k{color:var(--y)}#ftchain td.k{color:var(--t);background:#0c151b}
+.tup{animation:tup .6s}.tdn{animation:tdn .6s}@keyframes tup{from{background:#22e58b55}}@keyframes tdn{from{background:#ff3b5c55}}
+.srcb{font-size:10px;padding:2px 8px;border-radius:99px;border:1px solid}
+#ftbig{font:800 34px Inter,system-ui,sans-serif;transition:color .2s}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{background:none;border:0;color:var(--m);padding:6px 12px;font:inherit;cursor:pointer}.seg button.on{background:#22e58b;color:#021;font-weight:700}
+.stepper{display:flex;align-items:center;gap:4px}.stepper button{width:28px;height:30px;border-radius:7px;border:1px solid var(--line);background:#0b1217;color:var(--t);cursor:pointer;font-size:15px}
+#fttiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 10px}
+#fttiles .tile .v{font-size:16px}
 /* orders */
 #ord{grid-template-columns:360px 1fr!important}
 #acctcard{display:flex;flex-direction:column;overflow:auto}
@@ -120,7 +133,7 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
 <div id="loading"><div><div class="spin"></div>Pulling live market data from Yahoo Finance…</div></div>
 <div id="tip"></div>
 <header><div class="logo">DAY<b>TRADER</b> // TERMINAL</div><span class="tag" id="mstat"><span class="dot"></span>…</span>
-<nav id="nav"><button class="on" data-t="flow">Market Flow</button><button data-t="pipe">Pipeline</button><button data-t="tm">Time Machine</button><button data-t="fno">F&amp;O</button><button data-t="ord">Orders</button></nav>
+<nav id="nav"><button class="on" data-t="flow">Market Flow</button><button data-t="pipe">Pipeline</button><button data-t="tm">Time Machine</button><button data-t="fno">F&amp;O</button><button data-t="ord">Orders</button><button data-t="ft">F&amp;O Trade</button></nav>
 <div id="clocks"></div><div id="clock"></div></header>
 <div id="tick"><div id="tk"></div></div>
 <main>
@@ -135,7 +148,7 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
   <div class="lbl">HEADLINES · TOP MOVERS</div><div id="feed"></div></div>
 </section>
 <section class="tab" id="pipe"><div class="card">
- <div id="runbar"><button class="btn" id="run">▶ RUN LIVE SESSION</button><button class="btn alt" id="rst">reset</button><span class="mut" id="pnote"></span></div>
+ <div id="runbar"><button class="btn" id="run">▶ RUN LIVE SESSION</button><button class="btn alt" id="rst">reset</button><input id="psym" placeholder="any symbol (optional)" style="width:170px;text-transform:uppercase"><span class="mut" id="pnote"></span></div>
  <canvas id="pc" style="position:absolute;inset:0"></canvas><div id="nodes"></div><div id="log"></div><div id="pact"></div></div></section>
 <section class="tab" id="tm">
  <div class="card"><h4 id="tmh">TIME MACHINE · REAL 5-MIN BARS</h4><canvas id="mc" style="height:calc(100% - 30px)"></canvas></div>
@@ -178,7 +191,7 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
   <div style="padding:0 12px 12px"><button class="btn" id="oyes" disabled style="width:100%">SAY YES · PLACE PAPER ORDER</button></div></div>
  <div class="card" id="acctcard">
   <div class="sub"><h4><span class="live" id="pbeat"></span>PAPER ACCOUNT · <span id="acmkt"></span> · prices every second · saved in this browser</h4>
-   <span style="margin-left:auto" class="mut">capital</span><input id="acap" type="number" style="width:110px"><button class="xbtn" id="areset" style="border-color:var(--y);color:var(--y)">RESET ACCOUNT</button></div>
+   <span style="margin-left:auto" class="mut">capital</span><input id="acap" type="number" style="width:110px"><button class="xbtn" id="asetcap" style="border-color:var(--g);color:var(--g)">SET BALANCE</button><button class="xbtn" id="areset" style="border-color:var(--y);color:var(--y)">RESET ACCOUNT</button></div>
   <div id="tiles"></div>
   <canvas id="eqc"></canvas>
   <div class="sub"><h4>OPEN POSITIONS</h4><span class="mut" id="poscount"></span><button class="xbtn" id="closeall" style="margin-left:auto">CLOSE ALL</button></div>
@@ -189,6 +202,43 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
   <table class="tbl"><thead><tr><th>TIME</th><th>SIDE</th><th>SYMBOL</th><th>QTY</th><th>PRICE</th><th>REASON</th><th>REALISED P&amp;L</th></tr></thead><tbody id="hist"></tbody></table>
  </div>
 </section>
+<section class="tab" id="ft">
+ <div class="col">
+  <div class="card" style="padding:10px;display:grid;gap:7px">
+   <div style="display:flex;gap:6px;align-items:center"><input id="ftname" list="ftlist" value="NIFTY" style="flex:1;text-transform:uppercase"><datalist id="ftlist"></datalist><span class="srcb" id="ftsrc">…</span></div>
+   <div style="display:flex;gap:6px"><select id="ftexp" style="flex:1"></select><select id="ftwid"><option value="5">±5</option><option value="8" selected>±8</option><option value="12">±12</option></select></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">SPOT<b id="ftspot">–</b></span><span class="chip">FUT<b id="ftfut">–</b></span><span class="chip">IV<b id="ftiv">–</b></span><span class="chip">DTE<b id="ftdte">–</b></span><span class="chip">LOT<b id="ftlot">–</b></span></div>
+  </div>
+  <div class="card" id="ftchain"></div>
+ </div>
+ <div class="col">
+  <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+   <div style="display:flex;align-items:baseline;gap:12px;padding:10px 12px 0"><b id="ftsym" style="font-size:13px">select a contract</b><span id="ftbig">–</span><span id="ftchg" class="mut"></span><span class="mut" id="ftclock" style="margin-left:auto"></span></div>
+   <canvas id="ftc" style="flex:1;min-height:0"></canvas>
+  </div>
+  <div class="card" style="padding:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end">
+   <label class="lbl">SIDE<div class="seg" id="ftside"><button data-v="BUY" class="on">BUY</button><button data-v="SELL">SELL</button></div></label>
+   <label class="lbl">LOTS<div class="stepper"><button id="ftm">−</button><input id="ftlots" type="number" value="1" min="1" style="width:60px;text-align:center"><button id="ftp">+</button></div></label>
+   <label class="lbl">ORDER<div class="seg" id="fttype"><button data-v="MKT" class="on">MARKET</button><button data-v="LMT">LIMIT</button></div></label>
+   <label class="lbl">LIMIT PRICE<input id="ftlim" type="number" step="0.05" disabled></label>
+   <label class="lbl">STOP-LOSS (price)<input id="ftsl" type="number" step="0.05" placeholder="optional"></label>
+   <label class="lbl">TARGET (price)<input id="fttg" type="number" step="0.05" placeholder="optional"></label>
+   <div class="lbl" style="grid-column:span 2" id="ftcost">–</div>
+   <button class="btn" id="ftgo" style="grid-column:span 4;padding:12px;font-size:14px">BUY</button>
+   <div class="mut" style="grid-column:span 4;font-size:10px" id="ftnote"></div>
+  </div>
+ </div>
+ <div class="col">
+  <div class="card" style="display:flex;flex-direction:column;overflow:auto;flex:1">
+   <div class="sub"><h4><span class="live" id="ftbeat"></span>F&amp;O PAPER ACCOUNT</h4><span style="margin-left:auto"></span><input id="ftcap" type="number" style="width:105px"><button class="xbtn" id="ftsetcap" style="border-color:var(--g);color:var(--g)">SET</button><button class="xbtn" id="ftreset" style="border-color:var(--y);color:var(--y)">RESET</button></div>
+   <div id="fttiles"></div>
+   <div class="sub"><h4>POSITIONS</h4><button class="xbtn" id="ftcloseall" style="margin-left:auto">EXIT ALL</button></div>
+   <table class="tbl"><thead><tr><th>CONTRACT</th><th>QTY</th><th>AVG</th><th>LTP</th><th>P&amp;L</th><th></th></tr></thead><tbody id="ftpos"></tbody></table>
+   <div class="sub"><h4>PENDING</h4></div><table class="tbl"><tbody id="ftpend"></tbody></table>
+   <div class="sub"><h4>TRADE LOG</h4></div><table class="tbl"><tbody id="fthist"></tbody></table>
+  </div>
+ </div>
+</section>
 </main>
 <script>
 const $=s=>document.querySelector(s),G='#22e58b',R='#ff3b5c',Y='#f5c542';
@@ -196,7 +246,7 @@ let MKT=localStorage.getItem('dt_mkt')||'in',CUR='₹';
 const api=async p=>{p+=(p.includes('?')?'&':'?')+'m='+MKT;const r=await fetch(p);const j=await r.json();if(j.error)throw new Error(j.error);return j};
 const f2=x=>x==null?'–':(+x).toFixed(2),sg=x=>(x>=0?'+':'')+(+x).toFixed(2)+'%',pc=x=>(x*100).toFixed(1)+'%';
 function fit(c){const d=devicePixelRatio||1,r=c.getBoundingClientRect();c.width=Math.max(1,r.width*d);c.height=Math.max(1,r.height*d);const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);c.W=r.width;c.H=r.height;return x}
-document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{if(b.dataset.t=='ord')setTimeout(()=>renderAcct(),40);if(b.dataset.t=='fno'&&MKT!='in')setMkt('in');if(b.dataset.t=='fno')setTimeout(fnoEnter,40);document.querySelectorAll('#nav button,.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');setTimeout(resizeAll,30)});
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{if(b.dataset.t=='ft')setTimeout(ftEnter,40);if(b.dataset.t=='ord')setTimeout(()=>renderAcct(),40);if(b.dataset.t=='fno'&&MKT!='in')setMkt('in');if(b.dataset.t=='fno')setTimeout(fnoEnter,40);document.querySelectorAll('#nav button,.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');setTimeout(resizeAll,30)});
 setInterval(()=>$('#clock').textContent=new Date().toLocaleTimeString('en-GB'),500);
 function setMkt(m,first){MKT=m;localStorage.setItem('dt_mkt',m);renderClocks();if(m!='in'&&$('#fno').classList.contains('on'))document.querySelector('#nav [data-t=flow]').click();if(!first){M=null;TMD=null;resetPipe&&resetPipe();$('#loading').classList.remove('gone');$('#loading').innerHTML='<div><div class="spin"></div>Pulling live '+(m=='in'?'NSE':'US')+' data from Yahoo Finance…</div>';loadMarket(true).then(runTM)}}
 let CLK=null;
@@ -234,7 +284,7 @@ function drawSec(){$('#sectors').innerHTML='<h4 style="padding:4px">SECTORS · '
 
 // ================= canvases =================
 let sw,th,pcx,mcx;
-function resizeAll(){fcx=fit($('#oic'));sw=fit($('#swarm'));th=fit($('#threads'));pcx=fit($('#pc'));mcx=fit($('#mc'));layoutNodes();if(M)buildSwarm();if(TMD)tmT0=performance.now()-5000}
+function resizeAll(){fcx=fit($('#oic'));if($('#ft').classList.contains('on'))ftc=fit($('#ftc'));sw=fit($('#swarm'));th=fit($('#threads'));pcx=fit($('#pc'));mcx=fit($('#mc'));layoutNodes();if(M)buildSwarm();if(TMD)tmT0=performance.now()-5000}
 function buildSwarm(){if(!sw||!M)return;const W=sw.canvas.W,H=sw.canvas.H;
  const items=M.all?M.all.map(([name,pct,last])=>({name,pct,last,sym:name+'.NS',setups:[]})):M.stocks;const big=!!M.all;
  const ps=items.map(s=>Math.abs(s.pct)).sort((a,b)=>a-b),mx=Math.max(1,ps[Math.floor(ps.length*.995)]||1)*1.05;
@@ -249,6 +299,7 @@ function frame(){T+=.016;drawIn=Math.min(1,drawIn+.008);
  if(pcx&&$('#pipe').classList.contains('on'))drawPipe();
  if(TMD&&$('#tm').classList.contains('on'))drawTM();
  if(FC&&$('#fno').classList.contains('on'))drawOI();
+ ftDraw();
  requestAnimationFrame(frame)}
 function drawSwarm(){const c=sw,W=c.canvas.W,H=c.canvas.H;c.clearRect(0,0,W,H);let hov=null;
  c.strokeStyle='#ffffff14';c.beginPath();c.moveTo(W/2,14);c.lineTo(W/2,H);c.stroke();
@@ -301,11 +352,14 @@ async function runPipe(){if(running||!M)return;resetPipe();running=true;$('#run'
  try{
  node(0,'busy');say('<span class="up">Chart Scanner</span> · reading '+M.stocks.length+' real charts…');await sleep(700);
  const hits=M.stocks.filter(s=>s.setups.length).sort((a,b)=>b.pct-a.pct),rest=M.stocks.filter(s=>!s.setups.length).sort((a,b)=>b.pct-a.pct);
- const cands=[...hits,...rest].slice(0,8);node(0,'act',`${hits.length} setups · top ${cands.slice(0,3).map(s=>s.name).join(' ')}`);
+ const want=$('#psym').value.trim().toUpperCase(),seenKey='dt_pseen_'+MKT;let seen=JSON.parse(sessionStorage.getItem(seenKey)||'[]');
+ let pool=[...hits,...rest];if(want){pool=[M.stocks.find(s=>s.name==want)||{name:want,sym:want,pct:0,setups:[]}];}else{let left=pool.filter(s=>!seen.includes(s.name));if(left.length<3){seen=[];left=pool;say('<span class="mut">All candidates were used: starting a new cycle.</span>')}pool=left}
+ const cands=pool.slice(0,15);if(!want&&seen.length)say(`<span class="mut">Skipping ${seen.length} stock(s) already tried this session: ${seen.slice(-6).join(', ')}</span>`);node(0,'act',`${hits.length} setups · top ${cands.slice(0,3).map(s=>s.name).join(' ')}`);
  say(`<span class="up">Chart Scanner</span> · ${hits.length} setups in ${M.stocks.length} stocks (${M.as_of_et})`);
  let S=null,pick=null;
  for(const s of cands){node(2,'busy',`checking ${s.name}…`);fire(0,2);say(`<span class="up">Entry Timer</span> · ${s.name} 5-min bars, 15-min opening range…`);
   const r=await api('/api/session?sym='+s.sym).catch(e=>({error:e.message}));if(r.error){say(`<span class="dn">${s.name}</span> · ${r.error}`);continue}
+  seen.push(s.name);sessionStorage.setItem(seenKey,JSON.stringify(seen.slice(-80)));
   if(r.triggered){S=r;pick=s;break}say(`<span class="mut">${s.name} · no breakout: ${r.note}</span>`);await sleep(250)}
  if(!S){node(2,'blk','no breakout in candidates');say('<span class="dn">No candidate broke its opening range. Honest answer: no trade.</span>');return}
  node(1,'busy');const nw=await api('/api/news?s='+pick.sym).catch(()=>[]);node(1,'act',`${nw.length} headlines`);fire(1,2);
@@ -458,9 +512,94 @@ function drawEq(a){const c=fit($('#eqc')),W=c.canvas.W,H=c.canvas.H,e=(a.eq||[])
  const col=e.at(-1)>=a.start?G:R;c.strokeStyle=col;c.shadowColor=col;c.shadowBlur=8;c.beginPath();e.forEach((v,i)=>{const x=i/(e.length-1)*W;i?c.lineTo(x,Y(v)):c.moveTo(x,Y(v))});c.stroke();c.shadowBlur=0;
  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,col+'33');g.addColorStop(1,col+'00');c.fillStyle=g;c.lineTo(W,H);c.lineTo(0,H);c.fill()}
 function toast(msg,good){const t=document.createElement('div');t.textContent=msg;t.style.cssText=`position:fixed;right:18px;bottom:${18+document.querySelectorAll('.toast').length*44}px;z-index:60;background:#071014;border:1px solid ${good?G:R};color:${good?G:R};padding:9px 14px;border-radius:9px;box-shadow:0 0 22px ${good?G:R}55;font-size:12px;animation:in .3s`;t.className='toast';document.body.appendChild(t);setTimeout(()=>t.remove(),4500)}
+function setCapital(getA,saveA,inp,render){const a=getA(),v=+$(inp).value;if(!(v>0))return toast('Enter a positive amount',false);const diff=v-a.start;if(a.cash+diff<0)return toast('Too much is in open positions to lower capital that far',false);
+ a.start=v;a.cash+=diff;a.hist.unshift({time:stamp(),side:'FUNDS',sym:'',q:'',px:null,reason:(diff>=0?'added ':'withdrew ')+money(Math.abs(diff))+' · capital now '+money(v),pnl:null});saveA(a);$(inp).blur();render(true);toast('Paper capital set to '+money(v)+' (available '+money(a.cash)+')',true)}
+$('#asetcap').onclick=()=>setCapital(acct,saveAcct,'#acap',renderAcct);$('#acap').onkeydown=e=>{if(e.key=='Enter')$('#asetcap').click()};
 let rstArm=false;$('#areset').onclick=()=>{if(!rstArm){rstArm=true;$('#areset').textContent='CLICK AGAIN TO RESET';setTimeout(()=>{rstArm=false;$('#areset').textContent='RESET ACCOUNT'},3000);return}
  rstArm=false;$('#areset').textContent='RESET ACCOUNT';const cap=Math.max(1000,+$('#acap').value||CAP0[MKT]);localStorage.setItem(AK(),JSON.stringify({start:cap,cash:cap,realized:0,pos:[],pending:[],hist:[],eq:[]}));renderAcct(true);toast('Paper account reset to '+money(cap),true)};
 $('#closeall').onclick=()=>{const a=acct();let n=0;for(const p of [...a.pos]){const l=ltpOf(p.sym);if(l!=null){closePos(a,p,l,'close all');n++}}saveAcct(a);renderAcct(true);if(!n)toast('Nothing to close (or no live prices)',false)};
+
+// ================= F&O paper trading =================
+const FTK='dt_fno_acct',FTCAP=500000;let FB=null,ftSel=null,ftHist={},ftSide='BUY',ftType='MKT',ftBusy=false,ftPrev={},FTL={};
+function fta(){let a=null;try{a=JSON.parse(localStorage.getItem(FTK))}catch(e){}if(!a){a={start:FTCAP,cash:FTCAP,realized:0,pos:[],pending:[],hist:[],eq:[]};ftsave(a)}return a}
+function ftsave(a){a.eq=(a.eq||[]).slice(-600);localStorage.setItem(FTK,JSON.stringify(a))}
+const inr=x=>(x<0?'-':'')+'₹'+Math.abs(x).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const isFut=s=>/FUT$/.test(s);const MARGIN=0.15;
+const ftLtp=s=>FTL[s]??null;
+function ftNums(a=fta()){let used=0,mtm=0,val=0;a.pos.forEach(p=>{const l=ftLtp(p.sym)??p.avg,pnl=(l-p.avg)*p.q*(p.side=='SELL'?-1:1);mtm+=pnl;used+=p.block;val+=p.block+pnl});const reserved=a.pending.reduce((s,o)=>s+o.block,0);const eq=a.cash+val;return{used,mtm,reserved,avail:a.cash-reserved,eq,net:eq-a.start}}
+function ftBlock(sym,side,px,q){if(isFut(sym))return px*q*MARGIN;if(side=='SELL')return ((FB&&FB.spot)||px)*q*MARGIN;return px*q}
+function ftFill(a,o,px){const block=ftBlock(o.sym,o.side,px,o.q);a.cash-=block;a.pos.push({id:Date.now()+Math.random(),sym:o.sym,side:o.side,q:o.q,lots:o.lots,lot:o.lot,avg:px,block,s:o.s,t:o.t,time:stamp()});
+ a.hist.unshift({time:stamp(),txt:`${o.side} ${o.lots} lot${o.lots>1?'s':''} (${o.q}) ${o.sym} @ ${f2(px)}`,pnl:null});toast(`${o.side} ${o.q} ${o.sym} @ ${f2(px)} (paper)`,true)}
+function ftClose(a,p,px,why){const pnl=(px-p.avg)*p.q*(p.side=='SELL'?-1:1);a.cash+=p.block+pnl;a.realized+=pnl;a.pos=a.pos.filter(x=>x!==p);a.hist.unshift({time:stamp(),txt:`EXIT ${p.sym} ${p.q} @ ${f2(px)} · ${why}`,pnl});toast(`${why}: ${p.sym} P&L ${inr(pnl)}`,pnl>=0)}
+function ftMarketOpen(){return CLK&&CLK.in&&CLK.in.status.open}
+async function ftEnter(){if(MKT!='in')setMkt('in');setTimeout(()=>{ftc=fit($('#ftc'))},40);
+ if(!$('#ftlist').children.length){try{const u=await api('/api/fnop/underlyings');$('#ftlist').innerHTML=u.map(x=>`<option value="${x.name}">${x.index?'index':'stock'} · lot ${x.lot}</option>`).join('')}catch(e){toast('F&O list: '+e.message,false)}}
+ ftRender();ftTick()}
+let ftc=null;
+async function ftTick(){if(ftBusy||!$('#ft').classList.contains('on'))return;ftBusy=true;try{
+ const name=$('#ftname').value.trim().toUpperCase()||'NIFTY',exp=$('#ftexp').dataset.for==name?$('#ftexp').value:'';
+ const b=await api(`/api/fnop/board?name=${encodeURIComponent(name)}&expiry=${exp}&width=${$('#ftwid').value}`);if(b.error){$('#ftchain').innerHTML='<p class="dn" style="padding:10px">'+b.error+'</p>';return}
+ const a=fta(),others=[...new Set([...a.pos.map(p=>p.sym),...a.pending.map(o=>o.sym)])].filter(s=>!b.rows.some(r=>(r.CE||{}).sym==s||(r.PE||{}).sym==s)&&!(b.fut&&b.fut.sym==s));
+ if(others.length){const r=await api('/api/fnop/ltp?s='+encodeURIComponent(others.join(',')));Object.assign(FTL,r.p)}
+ b.rows.forEach(r=>['CE','PE'].forEach(k=>{if(r[k]&&r[k].ltp!=null)FTL[r[k].sym]=r[k].ltp}));if(b.fut&&b.fut.ltp!=null)FTL[b.fut.sym]=b.fut.ltp;
+ FB=b;const now=Date.now();Object.keys(FTL).forEach(s=>{(ftHist[s]=ftHist[s]||[]).push([now,FTL[s]]);if(ftHist[s].length>900)ftHist[s].shift()});
+ (ftHist['SPOT:'+b.name]=ftHist['SPOT:'+b.name]||[]).push([now,b.spot]);
+ if($('#ftexp').dataset.for!=b.name||$('#ftexp').options.length!=b.expiries.length){$('#ftexp').innerHTML=b.expiries.map(e=>`<option ${e==b.expiry?'selected':''}>${e}</option>`).join('');$('#ftexp').dataset.for=b.name}
+ const live=b.src=='angel';$('#ftsrc').textContent=live?'● LIVE · ANGEL ONE':'MODEL PRICES';$('#ftsrc').style.color=live?G:Y;$('#ftsrc').title=live?'Real exchange quotes from Angel One SmartAPI':'No live option feed: fair value by Black-Scholes from the live underlying (Yahoo) and India VIX / 30-day volatility, every second. Connect Angel One (local version) for real quotes.';
+ $('#ftspot').innerHTML=f2(b.spot)+(b.spot_pct!=null?` <span class="${b.spot_pct>=0?'up':'dn'}">${sg(b.spot_pct)}</span>`:'');$('#ftfut').textContent=b.fut?f2(b.fut.ltp):'–';$('#ftiv').textContent=b.iv?b.iv+'%':(live?'live':'–');$('#ftdte').textContent=b.dte;$('#ftlot').textContent=b.lot;
+ ftChain(b);ftProcess();ftRender();
+ const bt=$('#ftbeat');bt.classList.remove('beat');void bt.offsetWidth;bt.classList.add('beat');
+}catch(e){$('#ftnote').textContent='feed: '+e.message}finally{ftBusy=false}}
+function ftChain(b){const cell=(o,side)=>{if(!o)return '<td></td>';const prev=ftPrev[o.sym];ftPrev[o.sym]=o.ltp;const cl=prev==null||prev==o.ltp?'':o.ltp>prev?' tup':' tdn';return `<td class="px${cl}${ftSel==o.sym?' sel':''}" data-s="${o.sym}" style="color:${side=='CE'?'#ff8a9b':'#7ff0b8'}">${f2(o.ltp)}</td>`};
+ $('#ftchain').innerHTML=`<table><thead><tr><th style="color:#ff8a9b">CALL</th><th>STRIKE</th><th style="color:#7ff0b8">PUT</th></tr></thead><tbody>${b.rows.map(r=>`<tr class="${r.strike==b.atm?'atm':''}">${cell(r.CE,'CE')}<td class="k">${r.strike}</td>${cell(r.PE,'PE')}</tr>`).join('')}
+ ${b.fut?`<tr><td colspan="3" class="px${ftSel==b.fut.sym?' sel':''}" data-s="${b.fut.sym}" style="color:var(--t);padding:8px">FUTURE ${b.fut.expiry} · ${f2(b.fut.ltp)}</td></tr>`:''}</tbody></table>`;
+ $('#ftchain').querySelectorAll('[data-s]').forEach(td=>td.onclick=()=>{ftSel=td.dataset.s;$('#ftsl').value='';$('#fttg').value='';$('#ftlim').value=f2(FTL[ftSel]);ftChain(FB);ftRender()})}
+function ftProcess(){const a=fta();let ch=false;const open=ftMarketOpen();
+ if(open)for(const o of [...a.pending]){const l=ftLtp(o.sym);if(l==null)continue;if(o.side=='BUY'?l<=o.lim:l>=o.lim){a.pending=a.pending.filter(x=>x!==o);a.cash+=o.block;ftFill(a,o,l);ch=true}}
+ for(const p of [...a.pos]){const l=ftLtp(p.sym);if(l==null)continue;const lg=p.side=='BUY';if(p.s&&(lg?l<=p.s:l>=p.s)){ftClose(a,p,l,'STOP HIT');ch=true}else if(p.t&&(lg?l>=p.t:l<=p.t)){ftClose(a,p,l,'TARGET HIT');ch=true}}
+ const n=ftNums(a);if(open||!(a.eq||[]).length){a.eq=a.eq||[];a.eq.push([Date.now(),n.eq])}ftsave(a)}
+function ftRender(){const a=fta(),n=ftNums(a);if(document.activeElement!==$('#ftcap'))$('#ftcap').value=a.start;
+ const t=[['CAPITAL',inr(a.start),0],['AVAILABLE',inr(n.avail),0,1],['MARGIN / PREMIUM USED',inr(n.used),0],['UNREALISED P&L',inr(n.mtm),n.mtm],['REALISED P&L',inr(a.realized),a.realized],['NET P&L',inr(n.net),n.net,1]];
+ $('#fttiles').innerHTML=t.map(([l,v,sgn,hl])=>`<div class="tile${hl?' hl':''}"><div class="l">${l}</div><div class="v ${sgn>0?'up':sgn<0?'dn':''}">${v}</div></div>`).join('');
+ $('#ftpos').innerHTML=a.pos.map(p=>{const l=ftLtp(p.sym),pnl=l==null?null:(l-p.avg)*p.q*(p.side=='SELL'?-1:1);return `<tr><td><b class="${p.side=='BUY'?'up':'dn'}">${p.side}</b> ${p.sym}<br><span class="mut">${p.lots} lot · SL ${p.s?f2(p.s):'–'} · TG ${p.t?f2(p.t):'–'}</span></td><td>${p.q}</td><td>${f2(p.avg)}</td><td>${f2(l)}</td><td class="${pnl>=0?'up':'dn'}"><b>${pnl==null?'–':inr(pnl)}</b></td><td><button class="xbtn" data-x="${p.id}">EXIT</button></td></tr>`}).join('')||'<tr><td class="mut">No positions. Click a price in the chain, then BUY or SELL.</td></tr>';
+ $('#ftpend').innerHTML=a.pending.map(o=>`<tr><td>${o.side} ${o.q} ${o.sym} @ ${f2(o.lim)}</td><td>LTP ${f2(ftLtp(o.sym))}</td><td><button class="xbtn" data-c="${o.id}">CANCEL</button></td></tr>`).join('')||'<tr><td class="mut">None.</td></tr>';
+ $('#fthist').innerHTML=a.hist.slice(0,30).map(x=>`<tr><td class="mut" style="white-space:nowrap">${x.time}</td><td>${x.txt}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}">${x.pnl==null?'':inr(x.pnl)}</td></tr>`).join('')||'<tr><td class="mut">No trades yet.</td></tr>';
+ $('#ftpos').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const a=fta(),p=a.pos.find(x=>String(x.id)==b.dataset.x);const l=p&&ftLtp(p.sym);if(l==null)return toast('No price for '+(p&&p.sym),false);ftClose(a,p,l,'exited by you');ftsave(a);ftRender()});
+ $('#ftpend').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const a=fta(),o=a.pending.find(x=>String(x.id)==b.dataset.c);if(!o)return;a.pending=a.pending.filter(x=>x!==o);a.cash+=o.block;a.hist.unshift({time:stamp(),txt:'cancelled '+o.sym,pnl:null});ftsave(a);ftRender()});
+ // ticket
+ const l=ftSel?ftLtp(ftSel):null,lot=FB?FB.lot:1,lots=Math.max(1,+$('#ftlots').value||1),q=lots*lot,px=ftType=='LMT'?(+$('#ftlim').value||l):l;
+ $('#ftsym').textContent=ftSel||'select a contract in the chain';
+ if(l!=null){const h=ftHist[ftSel]||[],first=h.length?h[0][1]:l,d=l-first;$('#ftbig').textContent=f2(l);$('#ftbig').style.color=d>0?G:d<0?R:'var(--t)';$('#ftchg').innerHTML=h.length>1?`<span class="${d>=0?'up':'dn'}">${d>=0?'+':''}${d.toFixed(2)} since you opened this tab</span>`:''}
+ const blk=ftSel&&px?ftBlock(ftSel,ftSide,px,q):0;$('#ftcost').innerHTML=ftSel?`QTY <b style="color:var(--t)">${q}</b> (${lots} × ${lot}) · ${isFut(ftSel)||ftSide=='SELL'?'MARGIN (~15%)':'PREMIUM'} <b style="color:var(--t)">${inr(blk)}</b> · AVAILABLE <b style="color:var(--t)">${inr(n.avail)}</b>`:'';
+ const go=$('#ftgo');go.textContent=`${ftSide} ${q||''} ${ftSel||''}`;go.style.background=ftSide=='BUY'?G:R;go.disabled=!ftSel||l==null;
+ $('#ftnote').textContent=(FB&&FB.src=='model'?'MODEL PRICES: fair value from the live underlying, not exchange quotes. ':'')+(ftMarketOpen()?'':'NSE is closed: market orders are refused, limit orders wait for the open. ')+'Paper only — nothing is sent to a broker.';
+ const eh=a.eq||[];if(eh.length<1)return}
+function ftDraw(){if(!ftc||!$('#ft').classList.contains('on'))return;const c=ftc,W=c.canvas.W,H=c.canvas.H;c.clearRect(0,0,W,H);if(!ftSel||!FB)return;
+ const h=(ftHist[ftSel]||[]).slice(-300);if(!h.length)return;const sp=(ftHist['SPOT:'+FB.name]||[]).slice(-300);
+ const vs=h.map(x=>x[1]),lo=Math.min(...vs),hi=Math.max(...vs),pad=Math.max((hi-lo)*.15,hi*.002+.05),L=10,Rp=70,Y=v=>14+(hi+pad-v)/((hi-lo)+2*pad)*(H-40),X=i=>L+i/Math.max(1,h.length-1)*(W-L-Rp);
+ c.font='10px monospace';for(let i=0;i<=4;i++){const v=lo-pad+((hi-lo)+2*pad)*i/4;c.strokeStyle='#ffffff08';c.beginPath();c.moveTo(L,Y(v));c.lineTo(W-Rp,Y(v));c.stroke();c.fillStyle='#5d7a70';c.fillText(f2(v),W-Rp+6,Y(v)+3)}
+ if(sp.length>1){const sv=sp.map(x=>x[1]),sl=Math.min(...sv),sh=Math.max(...sv)+1e-9;c.strokeStyle='#3b82f655';c.beginPath();sp.forEach((x,i)=>{const xx=L+i/Math.max(1,sp.length-1)*(W-L-Rp),yy=H-30-(x[1]-sl)/(sh-sl||1)*40;i?c.lineTo(xx,yy):c.moveTo(xx,yy)});c.stroke();c.fillStyle='#3b82f6';c.fillText('underlying '+f2(sv.at(-1)),L,H-6)}
+ const up=vs.at(-1)>=vs[0],col=up?G:R;const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,col+'40');g.addColorStop(1,col+'00');
+ c.beginPath();h.forEach((x,i)=>{i?c.lineTo(X(i),Y(x[1])):c.moveTo(X(i),Y(x[1]))});c.strokeStyle=col;c.lineWidth=2;c.shadowColor=col;c.shadowBlur=12;c.stroke();c.shadowBlur=0;c.lineWidth=1;c.lineTo(X(h.length-1),H);c.lineTo(X(0),H);c.fillStyle=g;c.fill();
+ const lx=X(h.length-1),ly=Y(vs.at(-1)),pr=3+2*Math.abs(Math.sin(T*5));c.fillStyle='#fff';c.shadowColor=col;c.shadowBlur=18;c.beginPath();c.arc(lx,ly,pr,0,6.3);c.fill();c.shadowBlur=0;
+ c.strokeStyle=col+'88';c.setLineDash([3,4]);c.beginPath();c.moveTo(L,ly);c.lineTo(W-Rp,ly);c.stroke();c.setLineDash([]);c.fillStyle=col;c.fillRect(W-Rp+2,ly-8,Rp-4,16);c.fillStyle='#021';c.font='bold 11px monospace';c.fillText(f2(vs.at(-1)),W-Rp+6,ly+4);
+ const a=fta();a.pos.filter(p=>p.sym==ftSel).forEach(p=>{[[p.avg,'#9ab','AVG'],[p.s,R,'SL'],[p.t,G,'TG']].forEach(([v,cl,lb])=>{if(!v||v<lo-pad||v>hi+pad)return;c.strokeStyle=cl;c.setLineDash([6,4]);c.beginPath();c.moveTo(L,Y(v));c.lineTo(W-Rp,Y(v));c.stroke();c.setLineDash([]);c.fillStyle=cl;c.font='10px monospace';c.fillText(lb+' '+f2(v),L+4,Y(v)-3)})});
+ c.fillStyle='#5d7a70';c.font='10px monospace';c.fillText(h.length+' ticks · 1/sec',L,12)}
+$('#ftside').querySelectorAll('button').forEach(b=>b.onclick=()=>{ftSide=b.dataset.v;$('#ftside').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));ftRender()});
+$('#fttype').querySelectorAll('button').forEach(b=>b.onclick=()=>{ftType=b.dataset.v;$('#fttype').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('#ftlim').disabled=ftType!='LMT';if(ftSel)$('#ftlim').value=f2(ftLtp(ftSel));ftRender()});
+$('#ftm').onclick=()=>{$('#ftlots').value=Math.max(1,(+$('#ftlots').value||1)-1);ftRender()};$('#ftp').onclick=()=>{$('#ftlots').value=(+$('#ftlots').value||1)+1;ftRender()};$('#ftlots').oninput=ftRender;
+$('#ftname').onkeydown=e=>{if(e.key=='Enter'){ftSel=null;$('#ftexp').dataset.for='';ftTick()}};$('#ftname').onchange=()=>{ftSel=null;$('#ftexp').dataset.for='';ftTick()};$('#ftexp').onchange=()=>{ftSel=null;ftTick()};$('#ftwid').onchange=ftTick;
+$('#ftgo').onclick=()=>{if(!ftSel||!FB)return;const l=ftLtp(ftSel);if(l==null)return;const a=fta(),n=ftNums(a),lots=Math.max(1,+$('#ftlots').value||1),q=lots*FB.lot,sl=+$('#ftsl').value||null,tg=+$('#fttg').value||null;
+ if(sl&&(ftSide=='BUY'?sl>=l:sl<=l))return toast('Stop-loss must be '+(ftSide=='BUY'?'below':'above')+' the price',false);if(tg&&(ftSide=='BUY'?tg<=l:tg>=l))return toast('Target must be '+(ftSide=='BUY'?'above':'below')+' the price',false);
+ const o={sym:ftSel,side:ftSide,lots,lot:FB.lot,q,s:sl,t:tg};
+ if(ftType=='MKT'){if(!ftMarketOpen())return toast('NSE is closed: use a LIMIT order, it fills after the open',false);const blk=ftBlock(ftSel,ftSide,l,q);if(blk>n.avail)return toast('Not enough available balance: need '+inr(blk),false);ftFill(a,o,l)}
+ else{const lim=+$('#ftlim').value;if(!(lim>0))return toast('Enter a limit price',false);const blk=ftBlock(ftSel,ftSide,lim,q);if(blk>n.avail)return toast('Not enough available balance: need '+inr(blk),false);a.cash-=blk;a.pending.unshift({id:Date.now()+Math.random(),...o,lim,block:blk,time:stamp()});toast(`Limit ${ftSide} ${q} ${ftSel} @ ${f2(lim)} placed`,true)}
+ ftsave(a);ftRender()};
+$('#ftsetcap').onclick=()=>{const a=fta(),v=+$('#ftcap').value;if(!(v>0))return toast('Enter a positive amount',false);const d=v-a.start;if(a.cash+d<0)return toast('Too much is in use to lower capital that far',false);a.start=v;a.cash+=d;a.hist.unshift({time:stamp(),txt:'capital set to '+inr(v),pnl:null});ftsave(a);$('#ftcap').blur();ftRender();toast('F&O paper capital set to '+inr(v),true)};
+$('#ftcap').onkeydown=e=>{if(e.key=='Enter')$('#ftsetcap').click()};
+let ftArm=false;$('#ftreset').onclick=()=>{if(!ftArm){ftArm=true;$('#ftreset').textContent='AGAIN?';setTimeout(()=>{ftArm=false;$('#ftreset').textContent='RESET'},3000);return}ftArm=false;$('#ftreset').textContent='RESET';const v=+$('#ftcap').value||FTCAP;localStorage.setItem(FTK,JSON.stringify({start:v,cash:v,realized:0,pos:[],pending:[],hist:[],eq:[]}));ftRender()};
+$('#ftcloseall').onclick=()=>{const a=fta();for(const p of [...a.pos]){const l=ftLtp(p.sym);if(l!=null)ftClose(a,p,l,'exit all')}ftsave(a);ftRender()};
+setInterval(ftTick,1000);
 
 // ================= live ticks (every second) =================
 let tickBusy=false,tickN=0;

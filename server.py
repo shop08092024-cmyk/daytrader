@@ -345,6 +345,145 @@ def build_ticks(m, extra):
     return {"t": time.time(), "src": src, "p": out}
 
 
+# ------------------------------------------------------------ F&O paper trading
+# Prices: Angel One live quotes when connected (local), otherwise a Black-Scholes MODEL price
+# recomputed every second from the live underlying (Yahoo) and India VIX / the stock's own 30-day volatility.
+YSPOT = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "FINNIFTY": "^CNXFIN", "MIDCPNIFTY": "NIFTY_MID_SELECT.NS", "NIFTYNXT50": "^NSMIDCP"}
+RATE = 0.065
+
+
+def yspot(name):
+    return YSPOT.get(name) or name + ".NS"
+
+
+def ncdf(x):
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def years_to(exp_iso):
+    d = datetime.date.fromisoformat(exp_iso)
+    close_utc = datetime.datetime(d.year, d.month, d.day, 15, 30) - IST
+    return max((close_utc - datetime.datetime.utcnow()).total_seconds(), 60) / (365.0 * 86400)
+
+
+def bs_price(S, K, T, vol, typ):
+    if typ == "FUT":
+        return S * math.exp(RATE * T)
+    sd = vol * math.sqrt(T)
+    d1 = (math.log(S / K) + (RATE + vol * vol / 2) * T) / sd
+    d2 = d1 - sd
+    if typ == "CE":
+        return S * ncdf(d1) - K * math.exp(-RATE * T) * ncdf(d2)
+    return K * math.exp(-RATE * T) * ncdf(-d2) - S * ncdf(-d1)
+
+
+def tick_round(x, step=0.05):
+    return round(max(step, round(x / step) * step), 2)
+
+
+def angel_live():
+    return not ON_VERCEL and bool(ANGEL.jwt) and not ANGEL.read_cfg()
+
+
+def stock_vol(name):
+    def calc():
+        d = spark([yspot(name)], "3mo", "1d", "in")
+        s_ = next(iter(d.values()), None)
+        c = [x for x in (s_ or {}).get("c", []) if x]
+        r = [math.log(c[i] / c[i - 1]) for i in range(1, len(c))][-30:]
+        if len(r) < 10:
+            return 0.30
+        m_ = sum(r) / len(r)
+        return max(0.12, math.sqrt(sum((x - m_) ** 2 for x in r) / (len(r) - 1)) * math.sqrt(252))
+    return cached("vol:" + name, 3600, calc)
+
+
+def spots(names):
+    """{underlying: [last, pct]} + India VIX, from Yahoo (1 s cache)."""
+    ys = {yspot(n): n for n in names}
+    ys["^INDIAVIX"] = "INDIAVIX"
+
+    def fetch():
+        out = {}
+        for sym, s_ in spark(list(ys), "1d", "1d", "in").items():
+            mt = s_["meta"]
+            last, prev = mt.get("regularMarketPrice"), mt.get("chartPreviousClose") or mt.get("previousClose")
+            if last:
+                out[ys.get(sym, sym)] = [last, round((last / prev - 1) * 100, 2) if prev else 0]
+        return out
+    return cached("spots:" + ",".join(sorted(ys)), 1, fetch)
+
+
+def model_ltps(syms):
+    meta = ANGEL.master.nfo_meta
+    names = sorted({meta[x][0] for x in syms if x in meta})
+    sp = spots(names) if names else {}
+    vix = (sp.get("INDIAVIX") or [15])[0] / 100.0
+    out = {}
+    for x in syms:
+        mt = meta.get(x)
+        if not mt or mt[0] not in sp:
+            continue
+        name, exp, k, typ, lot, tok = mt
+        vol = vix * 1.05 if name in YSPOT else stock_vol(name)
+        out[x] = tick_round(bs_price(sp[mt[0]][0], k, years_to(exp), vol, typ))
+    return out, sp, vix
+
+
+def fno_ltps(syms):
+    """Latest price for NFO symbols: {sym: ltp}, plus the source."""
+    ANGEL.master.load()
+    syms = [x for x in syms if x in ANGEL.master.nfo_meta]
+    if angel_live() and syms:
+        try:
+            q = ANGEL.quote({"NFO": [ANGEL.master.nfo_sym[x] for x in syms]}, mode="LTP")
+            byt = {ANGEL.master.nfo_sym[x]: x for x in syms}
+            return {byt[str(r["symbolToken"])]: r["ltp"] for r in q if str(r.get("symbolToken")) in byt and r.get("ltp")}, "angel"
+        except Exception:  # noqa
+            pass
+    return model_ltps(syms)[0], "model"
+
+
+def fno_board(name, expiry, width):
+    ANGEL.master.load()
+    u = ANGEL.master.fno.get(name)
+    if not u or not u["opts"]:
+        return {"error": "%s has no options listed" % name}
+    exps = sorted(u["opts"])
+    expiry = expiry if expiry in u["opts"] else exps[0]
+    rows = u["opts"][expiry]
+    live = angel_live()
+    sp = spots([name])
+    spot = (sp.get(name) or [None, None])
+    if live:
+        try:
+            t = ANGEL.spot_token(name)
+            q = ANGEL.quote({"NSE": [t]}, mode="LTP") if t else []
+            if q and q[0].get("ltp"):
+                spot = [q[0]["ltp"], spot[1]]
+        except Exception:  # noqa
+            pass
+    strikes = sorted({r[0] for r in rows})
+    ref = spot[0] or strikes[len(strikes) // 2]
+    atm = min(strikes, key=lambda k: abs(k - ref))
+    i = strikes.index(atm)
+    keep = strikes[max(0, i - width): i + width + 1]
+    syms = [r[3] for r in rows if r[0] in keep]
+    fut = u["futs"][0][2] if u["futs"] else None
+    prices, src = fno_ltps(syms + ([fut] if fut else []))
+    by = {}
+    for r in rows:
+        if r[0] in keep:
+            by.setdefault(r[0], {"strike": r[0]})[r[1]] = {"sym": r[3], "ltp": prices.get(r[3])}
+    vix = (sp.get("INDIAVIX") or [None])[0]
+    return {"name": name, "expiry": expiry, "expiries": exps[:10], "lot": u["lot"], "index": u["index"], "src": src,
+            "spot": spot[0], "spot_pct": spot[1], "vix": vix,
+            "iv": round((vix / 100 * 1.05 if name in YSPOT else stock_vol(name)) * 100, 1) if src == "model" and vix else None,
+            "fut": {"sym": fut, "ltp": prices.get(fut), "expiry": u["futs"][0][0]} if fut else None,
+            "atm": atm, "rows": [by[k] for k in keep if k in by], "t": time.time(),
+            "dte": round(years_to(expiry) * 365, 2)}
+
+
 def floor_cent(x):
     return math.floor(x * 100 + 1e-9) / 100
 
@@ -590,6 +729,19 @@ class H(SimpleHTTPRequestHandler):
             m = "in" if q.get("m", ["us"])[0] == "in" else "us"
             if u.path == "/api/market":
                 return self.send_json(cached("market:" + m, 20, lambda: build_market(m)))
+            if u.path == "/api/fnop/underlyings":
+                return self.send_json(cached("fnop:u", 3600, ANGEL.underlyings))
+            if u.path == "/api/fnop/board":
+                name = q.get("name", ["NIFTY"])[0].upper().strip()
+                exp = q.get("expiry", [""])[0]
+                width = max(3, min(15, int(q.get("width", ["8"])[0])))
+                return self.send_json(cached("fnop:b:%s:%s:%d" % (name, exp, width), 1, lambda: fno_board(name, exp, width)))
+            if u.path == "/api/fnop/ltp":
+                syms = tuple(sorted({x.strip().upper() for x in q.get("s", [""])[0].split(",") if x.strip()}))[:40]
+                def _l():
+                    p, src = fno_ltps(list(syms))
+                    return {"p": p, "src": src, "t": time.time()}
+                return self.send_json(cached("fnop:l:" + ",".join(syms), 1, _l))
             if u.path == "/api/ticks":
                 extra = tuple(sorted({x.strip().upper() for x in q.get("x", [""])[0].split(",") if x.strip()}))[:40]
                 return self.send_json(cached("ticks:%s:%s" % (m, ",".join(extra)), 1, lambda: build_ticks(m, extra)))
