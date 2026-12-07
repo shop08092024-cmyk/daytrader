@@ -262,7 +262,7 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
  </div>
  <div id="scgrid">
   <div class="card" id="scform">
-   <h4 style="padding:0">SCREENER RULES</h4>
+   <div style="display:flex;align-items:center"><h4 style="padding:0">SCREENER RULES</h4><button class="xbtn" id="scdefaults" style="margin-left:auto;border-color:var(--g);color:var(--g)">RESET RULES TO DEFAULT</button></div>
    <label>STRATEGY<select id="scpre">
     <option value="mom">Momentum (long + short)</option><option value="bull">Bullish momentum</option><option value="bear">Bearish momentum</option>
     <option value="lb">Long build-up (price ↑ OI ↑)</option><option value="sb">Short build-up (price ↓ OI ↑)</option>
@@ -791,6 +791,9 @@ async function scAutoRun(){scLast=Date.now();
  if(scTrading&&Date.now()-scTradingSince>20000)scTrading=false; // never stay stuck on a hung order
  scState('up',`running · ${done.length}/${maxD} trades today · ${a.pos.length}/${maxP} open · next: ${fresh[0].r.name} (${fresh[0].s.label})`);
  await scTrade(fresh[0],false)}
+const SC_DEFAULTS={scpre:'mom',scmove:'1.5',scnear:'0.4',scoi:'0',scturn:'25',scuni:'all',scinst:'opt',sclots:'1',scsl:'25',sctg:'50',scmaxpos:'3',scmaxday:'5'};
+$('#scdefaults').onclick=()=>{Object.entries(SC_DEFAULTS).forEach(([id,v])=>{$('#'+id).value=v;localStorage.removeItem('dt_sc_'+id)});$('#screent').checked=false;scWhy='';
+ logAuto('rules reset to default: momentum, move ≥1.5%, within 0.4% of day high/low, turnover ≥₹25 Cr, ATM option, 1 lot, SL 25%, target 50%, max 3 open, 5 trades/day','up');toast('Screener rules reset to default',true);scEval()};
 $('#screset').onclick=()=>{localStorage.removeItem('dt_sc_done_'+today());scWhy='';logAuto("today's trade count reset",'up');scEval()};
 let scTrading=false;
 async function scTrade(x,manual){if(scTrading)return;scTrading=true;scTradingSince=Date.now();try{const {r,s}=x;
