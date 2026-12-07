@@ -15,6 +15,7 @@ import json
 import math
 import os
 import random
+import re
 import statistics
 import sys
 import threading
@@ -308,6 +309,42 @@ def build_clocks():
     return out
 
 
+def build_ticks(m, extra):
+    """Latest price of every stock on the dashboard (+ the two headline indices + open positions)."""
+    cfg = MK[m]
+    names = [x for x in cfg["all"] if x not in ("^NSEI", "^GSPC")] + ["^NSEI", "^GSPC"]
+    out, src = {}, "yahoo"
+    if m == "in" and ANGEL.all and not ON_VERCEL:
+        try:
+            got = ANGEL.ticks([disp(x) if not x.startswith("^") else x for x in names if x != "^GSPC"], extra)
+            out.update({("^NSEI" if k == "^NSEI" else k): v for k, v in got.items()})
+            src = "angel"
+        except Exception:  # noqa
+            out = {}
+    ysyms = [x for x in names if (disp(x) if not x.startswith("^") else x) not in out]
+    xmap = {}
+    for e in extra:
+        if e in out:
+            continue
+        if re.search(r"\d{2}[A-Z]{3}\d{2}.*(CE|PE|FUT)$", e):
+            continue  # NSE options/futures: Angel One only
+        y = e if ("." in e or e.startswith("^") or m == "us") else e + ".NS"
+        xmap[y] = e
+    want = list(dict.fromkeys(ysyms + list(xmap)))
+    if want:
+        for sym, s_ in spark(want, "1d", "1d", m).items():
+            mt = s_["meta"]
+            last, prev = mt.get("regularMarketPrice"), mt.get("chartPreviousClose") or mt.get("previousClose")
+            if last is None:
+                continue
+            v = [round(last, 2), round((last / prev - 1) * 100, 2) if prev else 0]
+            key = sym if sym.startswith("^") else disp(sym)
+            out.setdefault(key, v)
+            if sym in xmap:
+                out[xmap[sym]] = v
+    return {"t": time.time(), "src": src, "p": out}
+
+
 def floor_cent(x):
     return math.floor(x * 100 + 1e-9) / 100
 
@@ -553,6 +590,9 @@ class H(SimpleHTTPRequestHandler):
             m = "in" if q.get("m", ["us"])[0] == "in" else "us"
             if u.path == "/api/market":
                 return self.send_json(cached("market:" + m, 20, lambda: build_market(m)))
+            if u.path == "/api/ticks":
+                extra = tuple(sorted({x.strip().upper() for x in q.get("x", [""])[0].split(",") if x.strip()}))[:40]
+                return self.send_json(cached("ticks:%s:%s" % (m, ",".join(extra)), 1, lambda: build_ticks(m, extra)))
             if u.path == "/api/clocks":
                 return self.send_json(cached("clocks", 15, build_clocks))
             if ON_VERCEL and (u.path.startswith("/api/angel/") or u.path.startswith("/api/fno/")):

@@ -96,7 +96,7 @@ class Master:
                     f.write(raw)
             with open(path, "rb") as f:
                 rows = json.loads(f.read())
-            eq, fno = {}, {}
+            eq, fno, nfo_sym = {}, {}, {}
             today = now_ist().date()
             for r in rows:
                 seg, it = r["exch_seg"], r["instrumenttype"]
@@ -109,6 +109,7 @@ class Master:
                         continue
                     if exp < today or "NSETEST" in r["name"]:
                         continue
+                    nfo_sym[r["symbol"]] = r["token"]
                     u = fno.setdefault(r["name"], {"futs": [], "opts": {}, "lot": int(float(r["lotsize"])),
                                                    "index": it.endswith("IDX")})
                     if it.startswith("FUT"):
@@ -118,7 +119,7 @@ class Master:
                             (float(r["strike"]) / 100.0, r["symbol"][-2:], r["token"], r["symbol"], r["expiry"]))
             for u in fno.values():
                 u["futs"].sort()
-            self.eq, self.fno = eq, fno
+            self.eq, self.fno, self.nfo_sym = eq, fno, nfo_sym
             self.eq_by_token = {v: k for k, v in eq.items()}
             self.ready = True
 
@@ -283,7 +284,7 @@ class Angel:
                         self.refresh_all()
                 except Exception as e:  # noqa
                     self.error = str(e)
-                time.sleep(30 if is_open() else 1800)
+                time.sleep(60 if is_open() else 1800)
         self._thread = threading.Thread(target=loop, daemon=True)
         self._thread.start()
 
@@ -296,6 +297,36 @@ class Angel:
             self.refresh_all()
         except Exception as e:  # noqa
             self.error = str(e)
+
+    # -- per-second prices for the dashboard
+    def ticks(self, names, extra):
+        """names: NSE stock names / yahoo index symbols; extra: any NSE stock or NFO symbol. -> {key: [ltp, pct]}"""
+        self.master.load()
+        nse, nfo, back = [], [], {}
+        for n in list(names) + list(extra):
+            if n.startswith("^"):
+                t = INDEX_TOKENS.get(n)
+                if t:
+                    nse.append(t); back[("NSE", t)] = n
+            elif n in self.master.nfo_sym:
+                t = self.master.nfo_sym[n]; nfo.append(t); back[("NFO", t)] = n
+            elif n in self.master.eq:
+                t = self.master.eq[n]; nse.append(t); back[("NSE", t)] = n
+        req = {}
+        if nse:
+            req["NSE"] = nse
+        if nfo:
+            req["NFO"] = nfo
+        out = {}
+        for r in self.quote(req, mode="FULL") if req else []:
+            k = back.get((r.get("exchange"), str(r.get("symbolToken"))))
+            if k and r.get("ltp"):
+                close = r.get("close") or 0
+                pct = r.get("percentChange")
+                if pct is None and close:
+                    pct = (r["ltp"] / close - 1) * 100
+                out[k] = [r["ltp"], round(pct or 0, 2)]
+        return out
 
     # -- F&O
     def underlyings(self):
