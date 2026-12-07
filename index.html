@@ -45,7 +45,7 @@ nav button:hover{color:var(--t)}nav button.on{color:var(--g);border-color:#22e58
 #tick{height:26px;border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;position:relative;z-index:3}
 #tk{display:inline-block;animation:scroll 90s linear infinite;line-height:26px}
 @keyframes scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-.up{color:var(--g)}.dn{color:var(--r)}.mut{color:var(--m)}
+.up{color:var(--g)}.dn{color:var(--r)}.mut{color:var(--m)}.y{color:var(--y)}
 main{height:calc(100% - 82px);position:relative;z-index:2}
 .tab{position:absolute;inset:0;padding:12px;display:none}
 .tab.on{display:block;animation:in .5s}
@@ -272,6 +272,8 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
    <label>UNIVERSE<select id="scuni"><option value="all">all F&amp;O</option><option value="stk">stocks only</option><option value="idx">indices only</option></select></label>
    <h4 style="padding:6px 0 0">AUTO-TRADER (PAPER)</h4>
    <div class="toggle" id="scauto"><span><b>AUTO-TRADE</b><br><span class="mut" style="font-size:10px">places paper trades on new signals</span></span><span class="sw"></span></div>
+   <div id="scstate" style="font-size:11px;border:1px dashed var(--line);border-radius:8px;padding:7px 9px;line-height:1.45">–</div>
+   <div class="two"><button class="xbtn" id="screset" style="border-color:var(--y);color:var(--y)">RESET TODAY'S COUNT</button><label style="display:flex;align-items:center;gap:6px;font-size:10px"><input type="checkbox" id="screent"> allow re-entry after exit</label></div>
    <div class="two"><label>INSTRUMENT<select id="scinst"><option value="opt">ATM option (CE/PE)</option><option value="fut">Future (long/short)</option></select></label><label>LOTS<input id="sclots" type="number" value="1" min="1"></label></div>
    <div class="two"><label>STOP-LOSS %<input id="scsl" type="number" step="0.5" value="25"></label><label>TARGET %<input id="sctg" type="number" step="0.5" value="50"></label></div>
    <div class="two"><label>MAX OPEN POSITIONS<input id="scmaxpos" type="number" value="3"></label><label>MAX TRADES / DAY<input id="scmaxday" type="number" value="5"></label></div>
@@ -285,7 +287,8 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
 <script>
 const $=s=>document.querySelector(s),G='#22e58b',R='#ff3b5c',Y='#f5c542';
 let MKT=localStorage.getItem('dt_mkt')||'in',CUR='₹';
-const api=async p=>{p+=(p.includes('?')?'&':'?')+'m='+MKT;const r=await fetch(p);const j=await r.json();if(j.error)throw new Error(j.error);return j};
+const tfetch=(u,ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t))};
+const api=async p=>{p+=(p.includes('?')?'&':'?')+'m='+MKT;let r;try{r=await tfetch(p)}catch(e){throw new Error(e.name=='AbortError'?'server did not answer in 8 s':e.message)}const j=await r.json();if(j.error)throw new Error(j.error);return j};
 const f2=x=>x==null?'–':(+x).toFixed(2),sg=x=>(x>=0?'+':'')+(+x).toFixed(2)+'%',pc=x=>(x*100).toFixed(1)+'%';
 function fit(c){const d=devicePixelRatio||1,r=c.getBoundingClientRect();c.width=Math.max(1,r.width*d);c.height=Math.max(1,r.height*d);const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);c.W=r.width;c.H=r.height;return x}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{if(b.dataset.t=='scan'){if(MKT!='in')setMkt('in');setTimeout(()=>{hmc=fit($('#hm'));scPoll()},40)}if(b.dataset.t=='ft')setTimeout(ftEnter,40);if(b.dataset.t=='ord')setTimeout(()=>renderAcct(),40);if(b.dataset.t=='fno'&&MKT!='in')setMkt('in');if(b.dataset.t=='fno')setTimeout(fnoEnter,40);document.querySelectorAll('#nav button,.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');setTimeout(resizeAll,30)});
@@ -534,7 +537,7 @@ const chTxt=c=>c.rows.map(([k,v])=>k+' '+v.toFixed(2)).join(' · ')||'none';
 const segEq=()=>MKT=='us'?'US':(EXEC.product=='DEL'?'EQ_DEL':'EQ_INTRA');
 const segFo=s=>isFut(s)?'FUT':'OPT';
 function spreadEst(sym,px){if(/(CE|PE)$/.test(sym))return Math.max(.05,px*.004);if(/FUT$/.test(sym))return Math.max(.05,px*.0002);return Math.max(MKT=='us'?.01:.05,px*.0004)}
-async function getBook(sym){const fo=/\d{2}[A-Z]{3}\d{2}.*(CE|PE|FUT)$/.test(sym);const r=await fetch('/api/book?s='+encodeURIComponent(sym)+'&m='+(fo?'in':MKT)).then(r=>r.json());return r[sym]}
+async function getBook(sym){const fo=/\d{2}[A-Z]{3}\d{2}.*(CE|PE|FUT)$/.test(sym);const r=await tfetch('/api/book?s='+encodeURIComponent(sym)+'&m='+(fo?'in':MKT),5000).then(r=>r.json());return r[sym]}
 // An order travels you -> broker -> exchange. We wait the latency, then match against the order book AT THAT MOMENT:
 // a buy takes the asks and a sell hits the bids, walking down the 5 depth levels if the order is bigger than the best level.
 async function execute(o){const t0=performance.now(),lat=Math.max(40,EXEC.lat+(Math.random()*2-1)*EXEC.jit);await sleep(lat);
@@ -769,14 +772,28 @@ function scEval(){if(!SC)return;const uni=$('#scuni').value,minT=(+$('#scturn').
  $('#sctab').innerHTML=scSignals.map(({r,s})=>`<tr><td><b>${r.name}</b>${r.index?' <span class="mut">idx</span>':''}</td><td><span class="sig ${s.side=='LONG'?'up':'dn'}">${s.side} · ${s.label}</span></td><td>${f2(r.last)}</td><td class="${r.pct>=0?'up':'dn'}">${sg(r.pct)}</td><td class="mut">${s.side=='LONG'?s.fromH.toFixed(2)+'% < H':s.fromL.toFixed(2)+'% > L'}</td><td class="${(r.oi_chg||0)>=0?'up':'dn'}">${r.oi_chg==null?'–':sg(r.oi_chg)}</td><td>${r.turnover?'₹'+(r.turnover/1e7).toFixed(0)+' Cr':'–'}</td><td><button class="xbtn" style="border-color:var(--g);color:var(--g)" data-n="${r.name}" data-s="${s.side}">TRADE</button> <button class="xbtn" style="border-color:var(--m);color:var(--m)" data-o="${r.name}">OPEN</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">No stock matches the rules right now. Loosen MIN MOVE / NEAR HIGH-LOW, or try another strategy.</td></tr>';
  $('#sctab').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const x=scSignals.find(z=>z.r.name==b.dataset.n);if(x)scTrade(x,true)});
  $('#sctab').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>scOpen(b.dataset.o));
- if(scAuto)scAutoRun()}
+ if(scAuto)scAutoRun();else scState('mut','off · signals are shown but nothing is traded. Switch AUTO-TRADE on.')}
 function scOpen(name){$('#ftname').value=name;ftSel=null;$('#ftexp').dataset.for='';document.querySelector('#nav [data-t=ft]').click()}
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
 function scTradedToday(){return JSON.parse(localStorage.getItem('dt_sc_done_'+today())||'[]')}
-async function scAutoRun(){if(!CLK||!CLK.in||!CLK.in.status.open)return;const a=fta(),done=scTradedToday(),maxP=+$('#scmaxpos').value||3,maxD=+$('#scmaxday').value||5;
- for(const x of scSignals){if(a.pos.length>=maxP||done.length>=maxD)break;if(done.includes(x.r.name))continue;await scTrade(x,false);break}}
+let scWhy='',scLast=0,scTradingSince=0;
+function scState(cls,msg,logIt){const el=$('#scstate');const t=new Date().toLocaleTimeString('en-GB');el.innerHTML=`<b class="${cls}">${scAuto?'AUTO-TRADE':'AUTO-TRADE OFF'}</b> · ${msg}<br><span class="mut">last check ${t}${document.hidden?' · tab in background (kept awake)':''}</span>`;el.style.borderColor=cls=='up'?'#22e58b66':cls=='dn'?'#ff3b5c66':'#f5c54266';
+ if(logIt&&scWhy!==msg){scWhy=msg;logAuto('⏸ '+msg,'mut')}}
+async function scAutoRun(){scLast=Date.now();
+ if(!CLK||!CLK.in||!CLK.in.status.open)return scState('dn','waiting · NSE is closed (trades only 9:15 AM – 3:30 PM IST)',true);
+ const a=fta(),done=scTradedToday(),maxP=+$('#scmaxpos').value||3,maxD=+$('#scmaxday').value||5,reent=$('#screent').checked;
+ if(done.length>=maxD)return scState('dn',`paused · daily limit reached: ${done.length}/${maxD} trades today. Raise MAX TRADES / DAY or press RESET TODAY'S COUNT.`,true);
+ if(a.pos.length>=maxP)return scState('dn',`paused · ${a.pos.length}/${maxP} positions open. It resumes when one exits (stop/target) or raise MAX OPEN POSITIONS.`,true);
+ const open=new Set(a.pos.map(p=>p.sym.replace(/\d{2}[A-Z]{3}\d{2}.*$/,'')));
+ const fresh=scSignals.filter(x=>!open.has(x.r.name)&&(reent?true:!done.includes(x.r.name)));
+ if(!scSignals.length)return scState('y',`running · scanning ${SC?SC.rows.length:0} underlyings, no signal matches the rules right now`);
+ if(!fresh.length)return scState('y',`running · all ${scSignals.length} current signals were already traded today (one trade per stock per day${reent?'':', tick "allow re-entry" to change'})`);
+ if(scTrading&&Date.now()-scTradingSince>20000)scTrading=false; // never stay stuck on a hung order
+ scState('up',`running · ${done.length}/${maxD} trades today · ${a.pos.length}/${maxP} open · next: ${fresh[0].r.name} (${fresh[0].s.label})`);
+ await scTrade(fresh[0],false)}
+$('#screset').onclick=()=>{localStorage.removeItem('dt_sc_done_'+today());scWhy='';logAuto("today's trade count reset",'up');scEval()};
 let scTrading=false;
-async function scTrade(x,manual){if(scTrading)return;scTrading=true;try{const {r,s}=x;
+async function scTrade(x,manual){if(scTrading)return;scTrading=true;scTradingSince=Date.now();try{const {r,s}=x;
  if(!(CLK&&CLK.in&&CLK.in.status.open)){toast('NSE is closed: the screener only trades during market hours',false);return}
  let b=await api(`/api/fnop/board?name=${encodeURIComponent(r.name)}&width=1`);if(b.error)throw new Error(b.error);
  if(b.dte<1&&b.expiries[1])b=await api(`/api/fnop/board?name=${encodeURIComponent(r.name)}&expiry=${b.expiries[1]}&width=1`);
@@ -786,7 +803,7 @@ async function scTrade(x,manual){if(scTrading)return;scTrading=true;try{const {r
  const q=lots*b.lot,lg=side=='BUY',sl=tick_(lg?px*(1-slp):px*(1+slp)),tg=tick_(lg?px*(1+tgp):px*(1-tgp));
  const n=ftNums(),blk=ftBlock(sym,side,px,q)+charges(segFo(sym),side,q,px).total;if(blk>n.avail)throw new Error(`not enough F&O paper balance for ${sym}: need ${inr(blk)}, have ${inr(n.avail)}`);
  FTL[sym]=px;FB=FB&&FB.name==b.name?FB:b;const ex=await execute({sym,side,q,type:'MKT',ref:px});if(!ex.ok)throw new Error('order not filled: '+ex.why);const a=fta();ftFill(a,{sym,side,lots,lot:b.lot,q,s:sl,t:tg},ex.px,ex);ftsave(a);
- const done=scTradedToday();done.push(r.name);localStorage.setItem('dt_sc_done_'+today(),JSON.stringify(done));
+ const done=scTradedToday();if(!done.includes(r.name)||$('#screent').checked)done.push(r.name);localStorage.setItem('dt_sc_done_'+today(),JSON.stringify(done));
  logAuto(`${manual?'MANUAL':'AUTO'} ${side} ${lots} lot (${q}) ${sym} @ ${f2(ex.px)} (${ex.ms} ms, ref ${f2(px)}) · charges ${inr(a.hist[0].ch)} · SL ${f2(sl)} · TG ${f2(tg)} · ${s.label} ${r.name} ${sg(r.pct)}${b.src=='model'?' · MODEL price':''}`,lg?'up':'dn');
  }catch(e){logAuto('skipped '+x.r.name+': '+e.message,'mut');if(manual)toast(e.message,false)}finally{scTrading=false}}
 const tick_=v=>Math.max(.05,Math.round(v/.05)*.05);
@@ -810,8 +827,9 @@ function drawHM(){if(!hmc||!SC||!$('#scan').classList.contains('on'))return;cons
  c.onclick=()=>{const t=hmRects.find(t=>mouse.x>=t.x&&mouse.x<t.x+t.w&&mouse.y>=t.y&&mouse.y<t.y+t.h);if(t)scOpen(t.r.name)}}
 setInterval(scPoll,2500);renderLog();
 // background: keep F&O paper positions marked to market and stops/targets working on every tab
-let ftBgBusy=false;setInterval(async()=>{if(ftBgBusy||$('#ft').classList.contains('on'))return;const a=fta(),s=[...new Set([...a.pos.map(p=>p.sym),...a.pending.map(o=>o.sym)])];if(!s.length)return;ftBgBusy=true;
- try{const r=await api('/api/fnop/ltp?s='+encodeURIComponent(s.join(',')));Object.assign(FTL,r.p);ftProcess();if($('#scan').classList.contains('on'))$('#scstats').textContent=`${fta().pos.length} open · net ${inr(ftNums().net)}`}catch(e){}finally{ftBgBusy=false}},1000);
+let ftBgBusy=false;async function ftBg(){if(ftBgBusy||($('#ft').classList.contains('on')&&!document.hidden))return;const a=fta(),s=[...new Set([...a.pos.map(p=>p.sym),...a.pending.map(o=>o.sym)])];if(!s.length)return;ftBgBusy=true;
+ try{const r=await api('/api/fnop/ltp?s='+encodeURIComponent(s.join(',')));Object.assign(FTL,r.p);ftProcess();if($('#scan').classList.contains('on'))$('#scstats').textContent=`${fta().pos.length} open · net ${inr(ftNums().net)}`}catch(e){}finally{ftBgBusy=false}}
+setInterval(ftBg,1000);
 
 // ================= live ticks (every second) =================
 let tickBusy=false,tickN=0;
@@ -828,6 +846,9 @@ async function tick(){if(tickBusy||!M)return;tickBusy=true;try{const a=acct(),x=
  if($('#ord').classList.contains('on'))renderAcct();const b=$('#pbeat');b.classList.remove('beat');void b.offsetWidth;b.classList.add('beat');
 }catch(e){}finally{tickBusy=false}}
 setInterval(tick,1000);
+try{const hb=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),1000)'],{type:'text/javascript'})));let hbN=0;
+ hb.onmessage=()=>{hbN++;if(!document.hidden)return;tick();ftBg();if(hbN%2==0)scPoll()}}catch(e){console.warn('keep-alive worker unavailable',e)}
+document.addEventListener('visibilitychange',()=>{if(scAuto)logAuto(document.hidden?'tab hidden: auto-trader kept running in the background':'tab visible again','mut')});
 
 async function loadPlan(){const sym=$('#osym').value.trim().toUpperCase();$('#ticket').textContent='Loading real plan for '+sym+'…';
  try{const S=await api('/api/session?sym='+sym);$('#olast').value=f2(S.last);
