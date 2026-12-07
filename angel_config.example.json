@@ -1,0 +1,6 @@
+{
+  "api_key": "YOUR_SMARTAPI_KEY",
+  "client_code": "YOUR_CLIENT_ID",
+  "mpin": "YOUR_4_DIGIT_PIN",
+  "totp_secret": "YOUR_TOTP_SECRET_TEXT"
+}

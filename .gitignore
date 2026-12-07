@@ -1,0 +1,6 @@
+# secrets: your Angel One login. Never commit this file.
+angel_config.json
+cache/
+__pycache__/
+*.pyc
+.vercel
