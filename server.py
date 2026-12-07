@@ -563,6 +563,41 @@ def build_scan():
     return {"src": src, "t": time.time(), "rows": out, "open": market_status("in", time.time())["open"]}
 
 
+def build_book(m, syms):
+    """Executable prices: {sym: {ltp, bid, ask, buy:[[p,q,o]..], sell:[..], src}}.
+    Angel One stream (5-level depth) when live; otherwise last price only (the client then models the spread)."""
+    out, rest = {}, []
+    if m == "in" and angel_live():
+        ANGEL.master.load()
+        for x in syms:
+            if x in ANGEL.master.nfo_sym:
+                ex, t = "NFO", ANGEL.master.nfo_sym[x]
+            else:
+                ex, t = "NSE", ANGEL.master.eq.get(x)
+            d = sq(ex, t, stream.SNAP) if t else None
+            if d and d.get("ltp") and "buy" in d:
+                out[x] = {"ltp": d["ltp"], "bid": d["buy"][0][0] if d["buy"] else None, "ask": d["sell"][0][0] if d["sell"] else None,
+                          "buy": d["buy"], "sell": d["sell"], "src": "angel", "age_ms": int((time.time() - d.get("rx", time.time())) * 1000)}
+            else:
+                rest.append(x)
+    else:
+        rest = list(syms)
+    if rest:
+        nfo = [x for x in rest if re.search(r"\d{2}[A-Z]{3}\d{2}.*(CE|PE|FUT)$", x)]
+        if nfo:
+            p, src = fno_ltps(nfo)
+            for x, v in p.items():
+                out[x] = {"ltp": v, "bid": None, "ask": None, "src": src}
+        eq = [x for x in rest if x not in nfo]
+        if eq:
+            ys = {(x if ("." in x or m == "us") else x + ".NS"): x for x in eq}
+            for sym, s_ in spark(list(ys), "1d", "1d", m).items():
+                last = s_["meta"].get("regularMarketPrice")
+                if last and sym in ys:
+                    out[ys[sym]] = {"ltp": last, "bid": None, "ask": None, "src": "yahoo"}
+    return out
+
+
 def floor_cent(x):
     return math.floor(x * 100 + 1e-9) / 100
 
@@ -808,6 +843,9 @@ class H(SimpleHTTPRequestHandler):
             m = "in" if q.get("m", ["us"])[0] == "in" else "us"
             if u.path == "/api/market":
                 return self.send_json(cached("market:" + m, 20, lambda: build_market(m)))
+            if u.path == "/api/book":
+                syms = tuple(sorted({x.strip().upper() for x in q.get("s", [""])[0].split(",") if x.strip()}))[:20]
+                return self.send_json(cached("book:%s:%s" % (m, ",".join(syms)), 0.25, lambda: build_book(m, syms)))
             if u.path == "/api/scan":
                 return self.send_json(cached("scan", 2 if STREAM.live() else 5, build_scan))
             if u.path == "/api/fnop/depth":

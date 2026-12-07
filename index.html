@@ -122,7 +122,7 @@ input:focus{outline:0;border-color:var(--g)}
 /* orders */
 #ord{grid-template-columns:360px 1fr!important}
 #acctcard{display:flex;flex-direction:column;overflow:auto}
-#tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 10px}
+#tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:0 10px}
 .tile{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#070c10;position:relative;overflow:hidden}
 .tile .l{font-size:9.5px;letter-spacing:1.5px;color:var(--m)}.tile .v{font:800 19px Inter,system-ui,sans-serif;margin-top:2px;transition:color .3s;white-space:nowrap}
 .tile .s{font-size:10px;color:var(--m)}.tile.hl{border-color:#22e58b55;box-shadow:inset 0 0 22px #22e58b14}
@@ -204,15 +204,15 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
   <div style="padding:0 12px 12px"><button class="btn" id="oyes" disabled style="width:100%">SAY YES · PLACE PAPER ORDER</button></div></div>
  <div class="card" id="acctcard">
   <div class="sub"><h4><span class="live" id="pbeat"></span>PAPER ACCOUNT · <span id="acmkt"></span> · prices every second · saved in this browser</h4>
-   <span style="margin-left:auto" class="mut">capital</span><input id="acap" type="number" style="width:110px"><button class="xbtn" id="asetcap" style="border-color:var(--g);color:var(--g)">SET BALANCE</button><button class="xbtn" id="areset" style="border-color:var(--y);color:var(--y)">RESET ACCOUNT</button></div>
+   <span style="margin-left:auto" class="mut">capital</span><input id="acap" type="number" style="width:110px"><button class="xbtn" id="asetcap" style="border-color:var(--g);color:var(--g)">SET BALANCE</button><button class="xbtn" id="areset" style="border-color:var(--y);color:var(--y)">RESET ACCOUNT</button><button class="xbtn" onclick="execModal()" style="border-color:var(--t);color:var(--t)">⚙ CHARGES</button></div>
   <div id="tiles"></div>
   <canvas id="eqc"></canvas>
   <div class="sub"><h4>OPEN POSITIONS</h4><span class="mut" id="poscount"></span><button class="xbtn" id="closeall" style="margin-left:auto">CLOSE ALL</button></div>
-  <table class="tbl"><thead><tr><th>SYMBOL</th><th>QTY</th><th>AVG</th><th>LTP</th><th>VALUE</th><th>UNREALISED P&amp;L</th><th>%</th><th>STOP</th><th>TARGET</th><th></th></tr></thead><tbody id="ptab"></tbody></table>
+  <table class="tbl"><thead><tr><th>SYMBOL</th><th>QTY</th><th>AVG</th><th>LTP</th><th>VALUE</th><th>UNREALISED (after charges)</th><th>%</th><th>STOP</th><th>TARGET</th><th></th></tr></thead><tbody id="ptab"></tbody></table>
   <div class="sub"><h4>PENDING ORDERS</h4><span class="mut">limit buys fill when the market is open and LTP ≤ limit</span></div>
   <table class="tbl"><thead><tr><th>TIME</th><th>SYMBOL</th><th>QTY</th><th>LIMIT</th><th>LTP</th><th>RESERVED</th><th>STOP</th><th>TARGET</th><th></th></tr></thead><tbody id="pend"></tbody></table>
   <div class="sub"><h4>ORDER HISTORY</h4></div>
-  <table class="tbl"><thead><tr><th>TIME</th><th>SIDE</th><th>SYMBOL</th><th>QTY</th><th>PRICE</th><th>REASON</th><th>REALISED P&amp;L</th></tr></thead><tbody id="hist"></tbody></table>
+  <table class="tbl"><thead><tr><th>TIME</th><th>SIDE</th><th>SYMBOL</th><th>QTY</th><th>PRICE</th><th>DETAILS</th><th>CHARGES</th><th>NET P&amp;L</th></tr></thead><tbody id="ohist"></tbody></table>
  </div>
 </section>
 <section class="tab" id="ft">
@@ -243,7 +243,7 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
  </div>
  <div class="col">
   <div class="card" style="display:flex;flex-direction:column;overflow:auto;flex:1">
-   <div class="sub"><h4><span class="live" id="ftbeat"></span>F&amp;O PAPER ACCOUNT</h4><span style="margin-left:auto"></span><input id="ftcap" type="number" style="width:92px"><button class="xbtn" id="ftsetcap" style="border-color:var(--g);color:var(--g)">SET</button><button class="xbtn" id="ftreset" style="border-color:var(--y);color:var(--y)">RESET</button></div>
+   <div class="sub"><h4><span class="live" id="ftbeat"></span>F&amp;O PAPER ACCOUNT</h4><span style="margin-left:auto"></span><input id="ftcap" type="number" style="width:92px"><button class="xbtn" id="ftsetcap" style="border-color:var(--g);color:var(--g)">SET</button><button class="xbtn" id="ftreset" style="border-color:var(--y);color:var(--y)">RESET</button><button class="xbtn" onclick="execModal()" title="charges &amp; execution" style="border-color:var(--t);color:var(--t)">⚙</button></div>
    <div id="fttiles"></div>
    <div class="sub"><h4>POSITIONS</h4><button class="xbtn" id="ftcloseall" style="margin-left:auto">EXIT ALL</button></div>
    <table class="tbl"><thead><tr><th>CONTRACT</th><th>QTY</th><th>AVG</th><th>LTP</th><th>P&amp;L</th><th></th></tr></thead><tbody id="ftpos"></tbody></table>
@@ -419,7 +419,7 @@ async function runPipe(){if(running||!M)return;resetPipe();running=true;$('#run'
   $('#pact').innerHTML='<button class="btn alt" id="toord">Open in Orders tab</button>';$('#toord').onclick=toOrders;return}
  node(6,'act','PASS');say(`<span class="up">Risk Manager</span> · PASS: stop set, R:R ${rr.toFixed(2)}, loss ${CUR}${f2(q*risk)} ≤ ${CUR}${mx}`);fire(6,7);await sleep(800);
  node(7,'blk','waiting for YOUR yes');$('#pact').innerHTML='<button class="btn" id="pyes">✔ I SAY YES (PAPER)</button>';
- $('#pyes').onclick=()=>{const res=placeOrder({sym:S.symbol,q,e:S.entry,s:S.stop,t:S.target,lot:1});node(7,'act',res);$('#pact').innerHTML='';say('<span class="up">Order Executor</span> · paper account: '+res+' (not sent to any broker)')};
+ $('#pyes').onclick=async()=>{$('#pact').innerHTML='<span style="color:var(--y)">SENT · waiting for the exchange…</span>';const res=await placeOrder({sym:S.symbol,q,e:S.entry,s:S.stop,t:S.target,lot:1});node(7,'act',res);$('#pact').innerHTML='';say('<span class="up">Order Executor</span> · paper account: '+res+' (not sent to any broker)')};
  }finally{running=false;$('#run').disabled=false}}
 function toOrders(){if(!lastPlan)return;$('#osym').value=lastPlan.sym;$('#oent').value=lastPlan.e;$('#ostp').value=lastPlan.s;$('#otgt').value=lastPlan.t;$('#olast').value=f2(lastPlan.last);document.querySelector('#nav [data-t=ord]').click();$('#osz').click()}
 $('#run').onclick=runPipe;$('#rst').onclick=resetPipe;
@@ -514,6 +514,65 @@ function renderFuts(){if(!FUTS)return;const m=$('#fsort').value;const l=[...FUTS
  $('#futs').querySelectorAll('div[data-n]').forEach(d=>d.onclick=()=>{$('#fname').value=d.dataset.n;FC=null;loadChain()})}
 $('#fsort').onchange=renderFuts;$('#fgo').onclick=()=>{FC=null;loadChain()};$('#fname').onkeydown=e=>{if(e.key=='Enter'){FC=null;loadChain()}};$('#fexp').onchange=()=>loadChain();$('#fwid').onchange=()=>{FC=null;loadChain()};
 
+// ================= charges & realistic execution =================
+// Rates read on 7 Dec 2026 from angelone.in/exchange-transaction-charges and zerodha.com/charges.
+// Statutory charges (STT, exchange, SEBI, stamp duty, GST) are the same at every Indian broker; brokerage differs.
+const STAT={EQ_INTRA:{stt:[0,.00025],ex:.0000307,stamp:.00003,ipft:1e-9,label:'Equity intraday'},EQ_DEL:{stt:[.001,.001],ex:.0000307,stamp:.00015,ipft:1e-9,label:'Equity delivery'},
+ FUT:{stt:[0,.0005],ex:.0000183,stamp:.00002,ipft:5e-7,label:'Index/stock futures'},OPT:{stt:[0,.0015],ex:.0003553,stamp:.00003,ipft:2e-5,label:'Options (on premium)'}};
+const SEBI_FEE=1e-6,GST_RATE=.18;
+const BROKERS={angel:{name:'Angel One',EQ_INTRA:t=>Math.max(5,Math.min(20,t*.001)),EQ_DEL:t=>Math.max(5,Math.min(20,t*.001)),FUT:()=>20,OPT:()=>20,dp:20,txt:'Equity: lower of ₹20 or 0.1% (min ₹5) · F&O: ₹20 per executed order · DP ₹20 + GST per scrip on delivery sells'},
+ zerodha:{name:'Zerodha',EQ_INTRA:t=>Math.min(20,t*.0003),EQ_DEL:()=>0,FUT:t=>Math.min(20,t*.0003),OPT:()=>20,dp:13,txt:'Intraday and futures: lower of ₹20 or 0.03% · delivery ₹0 · options ₹20 per order · DP ₹13 + GST'},
+ none:{name:'Taxes only (no brokerage)',EQ_INTRA:()=>0,EQ_DEL:()=>0,FUT:()=>0,OPT:()=>0,dp:0,txt:'Statutory charges only'}};
+const EXEC=Object.assign({broker:'angel',lat:350,jit:150,product:'INTRA',slip:true},JSON.parse(localStorage.getItem('dt_exec')||'{}'));
+const saveExec=()=>localStorage.setItem('dt_exec',JSON.stringify(EXEC));
+function charges(seg,side,q,px){const t=q*px;
+ if(seg=='US'){const taf=side=='SELL'?Math.min(8.3,q*.000166):0;return{total:taf,rows:taf?[['FINRA TAF (est.)',taf]]:[],turnover:t}}
+ const st=STAT[seg],b=BROKERS[EXEC.broker]||BROKERS.angel,brok=(b[seg]||(()=>0))(t),stt=t*st.stt[side=='BUY'?0:1],ex=t*st.ex,sebi=t*SEBI_FEE,stamp=side=='BUY'?t*st.stamp:0,ipft=t*st.ipft,gst=GST_RATE*(brok+ex+sebi+ipft),dp=seg=='EQ_DEL'&&side=='SELL'?b.dp*(1+GST_RATE):0;
+ const rows=[['Brokerage',brok],['STT',stt],['Exchange txn',ex],['SEBI fee',sebi],['Stamp duty',stamp],['IPFT',ipft],['GST 18%',gst],['DP charge',dp]].filter(r=>r[1]>0.0049);
+ return{total:rows.reduce((s,r)=>s+r[1],0),rows,turnover:t}}
+const chTxt=c=>c.rows.map(([k,v])=>k+' '+v.toFixed(2)).join(' · ')||'none';
+const segEq=()=>MKT=='us'?'US':(EXEC.product=='DEL'?'EQ_DEL':'EQ_INTRA');
+const segFo=s=>isFut(s)?'FUT':'OPT';
+function spreadEst(sym,px){if(/(CE|PE)$/.test(sym))return Math.max(.05,px*.004);if(/FUT$/.test(sym))return Math.max(.05,px*.0002);return Math.max(MKT=='us'?.01:.05,px*.0004)}
+async function getBook(sym){const fo=/\d{2}[A-Z]{3}\d{2}.*(CE|PE|FUT)$/.test(sym);const r=await fetch('/api/book?s='+encodeURIComponent(sym)+'&m='+(fo?'in':MKT)).then(r=>r.json());return r[sym]}
+// An order travels you -> broker -> exchange. We wait the latency, then match against the order book AT THAT MOMENT:
+// a buy takes the asks and a sell hits the bids, walking down the 5 depth levels if the order is bigger than the best level.
+async function execute(o){const t0=performance.now(),lat=Math.max(40,EXEC.lat+(Math.random()*2-1)*EXEC.jit);await sleep(lat);
+ let b=null;try{b=await getBook(o.sym)}catch(e){}const ms=Math.round(performance.now()-t0);
+ if(!b||b.ltp==null)return{ok:false,why:'no price from the feed',ms};
+ const buy=o.side=='BUY';let lv=((buy?b.sell:b.buy)||[]).filter(x=>x[0]>0),modeled=false;
+ if(!lv.length){const sp=EXEC.slip?spreadEst(o.sym,b.ltp):0;lv=[[buy?b.ltp+sp/2:Math.max(.05,b.ltp-sp/2),1e12]];modeled=true}
+ if(o.type=='LMT')lv=lv.filter(([px])=>buy?px<=o.limit+1e-9:px>=o.limit-1e-9);
+ let rem=o.q,cost=0,levels=0;for(const [px,qty] of lv){if(rem<=0)break;const take=Math.min(rem,qty||rem);cost+=take*px;rem-=take;levels++}
+ if(rem>0){if(o.type=='LMT')return{ok:false,pending:true,why:cost?'not enough size at your limit':'best price is beyond your limit',ms,b};
+  const lastP=lv.length?lv[lv.length-1][0]:b.ltp;cost+=rem*lastP*(buy?1.001:.999);levels++}
+ const px=Math.round(cost/o.q*100)/100,ref=o.ref??b.ltp;
+ return{ok:true,px,ref,ms,levels,modeled,src:b.src,bid:b.bid,ask:b.ask,slip:(buy?px-ref:ref-px)}}
+const exTxt=ex=>ex?` · ${ex.ms} ms · ref ${f2(ex.ref)} → ${f2(ex.px)} (slippage ${ex.slip>0?'-':'+'}${Math.abs(ex.slip).toFixed(2)}${ex.modeled?', est. spread':ex.levels>1?', '+ex.levels+' levels':''})`:'';
+function trackExec(a,ex,q){if(!ex)return;a.xs=a.xs||{n:0,ms:0,slip:0};a.xs.n++;a.xs.ms+=ex.ms;a.xs.slip+=ex.slip*q}
+const busy=new Set();
+function execModal(){let m=$('#execmodal');if(!m){m=document.createElement('div');m.id='execmodal';document.body.appendChild(m)}
+ const segs=['EQ_INTRA','EQ_DEL','FUT','OPT'],pc=x=>(+(x*100).toPrecision(4))+'%';
+ m.style.cssText='position:fixed;inset:0;background:#000b;z-index:70;display:grid;place-items:center';
+ m.innerHTML=`<div class="card" style="width:min(920px,94vw);max-height:90vh;overflow:auto;padding:18px 20px">
+ <div style="display:flex;align-items:center"><h3 style="font:700 17px Inter,sans-serif">Charges &amp; execution</h3><button class="xbtn" id="exclose" style="margin-left:auto">CLOSE</button></div>
+ <div class="form" style="grid-template-columns:repeat(5,1fr);padding:12px 0">
+  <label>BROKER<select id="exbroker">${Object.entries(BROKERS).map(([k,b])=>`<option value="${k}" ${EXEC.broker==k?'selected':''}>${b.name}</option>`).join('')}</select></label>
+  <label>EQUITY PRODUCT<select id="exprod"><option value="INTRA" ${EXEC.product=='INTRA'?'selected':''}>Intraday (MIS)</option><option value="DEL" ${EXEC.product=='DEL'?'selected':''}>Delivery (CNC)</option></select></label>
+  <label>ORDER LATENCY (ms)<input id="exlat" type="number" value="${EXEC.lat}"></label><label>± JITTER (ms)<input id="exjit" type="number" value="${EXEC.jit}"></label>
+  <label>SPREAD WITHOUT DEPTH<select id="exslip"><option value="1" ${EXEC.slip?'selected':''}>model it</option><option value="0" ${EXEC.slip?'':'selected'}>ignore</option></select></label></div>
+ <p class="mut" style="font-size:11px">${BROKERS[EXEC.broker].txt}</p>
+ <table class="tbl" style="margin-top:10px"><thead><tr><th>NSE SEGMENT</th><th>STT</th><th>EXCHANGE TXN</th><th>SEBI</th><th>STAMP DUTY (buy)</th><th>IPFT</th><th>GST</th></tr></thead><tbody>
+ ${segs.map(s=>{const t=STAT[s];return `<tr><td>${t.label}</td><td>${t.stt[0]?pc(t.stt[0])+' buy & ':''}${pc(t.stt[1])} sell</td><td>${pc(t.ex)}</td><td>₹10 / crore</td><td>${pc(t.stamp)}</td><td>${pc(t.ipft)}</td><td>18% on brokerage + exchange + SEBI + IPFT</td></tr>`}).join('')}</tbody></table>
+ <p style="margin-top:12px;font-size:11px;line-height:1.6"><b>How a paper order fills now:</b> it waits the latency above (you → broker → exchange), then reads the order book <i>at that moment</i>.
+ A buy takes the ask and a sell hits the bid, walking down Angel One's 5 depth levels when your size is bigger than the best level. Stops and targets become market orders the same way, so they fill <i>after</i> the price touches them, usually a little worse.
+ Without a live order book (Yahoo or MODEL prices) the bid/ask is estimated from a typical spread. Charges are debited on every fill, and realised P&amp;L is after all charges.</p>
+ <p class="mut" style="font-size:10.5px;margin-top:8px">Rates read 7 Dec 2026 from <a href="https://www.angelone.in/exchange-transaction-charges" target="_blank" class="up">angelone.in/exchange-transaction-charges</a> and <a href="https://zerodha.com/charges/" target="_blank" class="up">zerodha.com/charges</a>.
+ STT includes the 1 Apr 2026 increase (futures 0.05%, options 0.15% on the sell side). Angel One's FAQ still quotes the old 0.02% / 0.1%; its own rate table and Zerodha use the new rates, which are applied here.
+ Not modelled: STT on exercised options, interest on margin, MTF, call &amp; trade fees, demat AMC. US market: a commission-free broker is assumed, with only an estimated FINRA TAF on sells. Real contract notes round STT to the rupee.</p></div>`;
+ $('#exclose').onclick=()=>m.remove();m.onclick=e=>{if(e.target===m)m.remove()};
+ ['exbroker','exprod','exlat','exjit','exslip'].forEach(id=>$('#'+id).onchange=()=>{EXEC.broker=$('#exbroker').value;EXEC.product=$('#exprod').value;EXEC.lat=Math.max(0,+$('#exlat').value||0);EXEC.jit=Math.max(0,+$('#exjit').value||0);EXEC.slip=$('#exslip').value=='1';saveExec();execModal();renderAcct();ftRender()})}
+
 // ================= orders + paper account =================
 let cur=null;localStorage.removeItem('dt_blotter');
 const CAP0={in:1000000,us:100000};const money=x=>(x<0?'-':'')+CUR+Math.abs(x).toLocaleString(MKT=='in'?'en-IN':'en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -522,31 +581,41 @@ function acct(){let a=null;try{a=JSON.parse(localStorage.getItem(AK()))}catch(e)
 function saveAcct(a){a.eq=(a.eq||[]).slice(-600);localStorage.setItem(AK(),JSON.stringify(a))}
 const LTP={};let LTPat=0;
 const ltpOf=sym=>LTP[sym]?LTP[sym][0]:null;
-function acctNums(a=acct()){let invested=0,value=0,priced=true;a.pos.forEach(p=>{invested+=p.q*p.avg;const l=ltpOf(p.sym);if(l==null)priced=false;value+=p.q*(l??p.avg)});
- const reserved=a.pending.reduce((s,o)=>s+o.q*o.e,0),unreal=value-invested,equity=a.cash+value;return{invested,value,unreal,equity,reserved,avail:a.cash-reserved,net:equity-a.start,ret:(equity/a.start-1)*100,priced}}
+function acctNums(a=acct()){let invested=0,value=0,priced=true,inCh=0;a.pos.forEach(p=>{invested+=p.q*p.avg;inCh+=p.buyCh||0;const l=ltpOf(p.sym);if(l==null)priced=false;value+=p.q*(l??p.avg)});
+ const reserved=a.pending.reduce((s,o)=>s+(o.res??o.q*o.e),0),unreal=value-invested-inCh,equity=a.cash+value;return{invested,value,unreal,equity,reserved,avail:a.cash-reserved,net:equity-a.start,ret:(equity/a.start-1)*100,priced}}
 function stamp(){return new Date().toLocaleString('en-GB',{timeZone:MKT=='in'?'Asia/Kolkata':'America/New_York',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
-function fill(a,o,px){a.cash-=o.q*px;const ex=a.pos.find(p=>p.sym==o.sym&&p.s==o.s&&p.t==o.t);if(ex){ex.avg=(ex.avg*ex.q+px*o.q)/(ex.q+o.q);ex.q+=o.q}else a.pos.push({id:Date.now()+Math.random(),sym:o.sym,q:o.q,avg:px,s:o.s,t:o.t,lot:o.lot||1,time:stamp()});
- a.hist.unshift({time:stamp(),side:'BUY',sym:o.sym,q:o.q,px,reason:o.reason||'limit filled',pnl:null})}
-function closePos(a,p,px,reason){a.cash+=p.q*px;const pnl=(px-p.avg)*p.q;a.realized+=pnl;a.pos=a.pos.filter(x=>x!==p);a.hist.unshift({time:stamp(),side:'SELL',sym:p.sym,q:p.q,px,reason,pnl});toast(`${reason}: sold ${p.q} ${p.sym} @ ${f2(px)} · P&L ${money(pnl)}`,pnl>=0)}
-function placeOrder(o){const a=acct(),n=acctNums(a),l=ltpOf(o.sym),open=M&&M.status.open;
- if(o.q*o.e>n.avail){toast('Not enough available paper balance',false);return 'REJECTED · not enough balance'}
- if(open&&l!=null&&l<=o.e){fill(a,{...o,reason:'filled at market (LTP ≤ limit)'},l);saveAcct(a);renderAcct(true);return `FILLED · ${o.q} @ ${f2(l)}`}
- a.pending.unshift({id:Date.now()+Math.random(),sym:o.sym,q:o.q,e:o.e,s:o.s,t:o.t,lot:o.lot||1,time:stamp()});saveAcct(a);renderAcct(true);
- return open?(l==null?'PENDING · waiting for a live price':`PENDING · LTP ${f2(l)} above limit ${f2(o.e)}`):'PENDING · market closed, fills after the open'}
-function processAcct(){const a=acct(),open=M&&M.status.open;let ch=false;if(!open)return;
- for(const o of [...a.pending]){const l=ltpOf(o.sym);if(l!=null&&l<=o.e){if(o.q*l<=a.cash){a.pending=a.pending.filter(x=>x!==o);fill(a,o,l);toast(`Filled: bought ${o.q} ${o.sym} @ ${f2(l)}`,true);ch=true}}}
- for(const p of [...a.pos]){const l=ltpOf(p.sym);if(l==null)continue;if(p.s&&l<=p.s){closePos(a,p,l,'STOP HIT');ch=true}else if(p.t&&l>=p.t){closePos(a,p,l,'TARGET HIT');ch=true}}
- if(ch)saveAcct(a)}
+function fill(a,o,px,ex){const seg=o.seg||segEq(),c=charges(seg,'BUY',o.q,px);a.cash-=o.q*px+c.total;a.charges=(a.charges||0)+c.total;trackExec(a,ex,o.q);
+ a.pos.push({id:Date.now()+Math.random(),sym:o.sym,q:o.q,avg:px,s:o.s,t:o.t,lot:o.lot||1,seg,buyCh:c.total,time:stamp()});
+ a.hist.unshift({time:stamp(),side:'BUY',sym:o.sym,q:o.q,px,reason:(o.reason||'filled')+exTxt(ex),ch:c.total,chd:chTxt(c),pnl:null})}
+function closePos(a,p,px,reason,ex){const c=charges(p.seg||segEq(),'SELL',p.q,px);a.cash+=p.q*px-c.total;a.charges=(a.charges||0)+c.total;trackExec(a,ex,p.q);
+ const gross=(px-p.avg)*p.q,net=gross-(p.buyCh||0)-c.total;a.realized+=net;a.pos=a.pos.filter(x=>x.id!==p.id);
+ a.hist.unshift({time:stamp(),side:'SELL',sym:p.sym,q:p.q,px,reason:reason+exTxt(ex),ch:c.total,chd:chTxt(c),pnl:net,gross});
+ toast(`${reason}: sold ${p.q} ${p.sym} @ ${f2(px)} · net P&L ${money(net)} (charges ${money((p.buyCh||0)+c.total)})`,net>=0)}
+function addPending(a,o,seg,est){a.pending.unshift({id:Date.now()+Math.random(),sym:o.sym,q:o.q,e:o.e,s:o.s,t:o.t,lot:o.lot||1,seg,res:o.q*o.e+est,time:stamp()});saveAcct(a);renderAcct(true)}
+async function placeOrder(o){const a=acct(),n=acctNums(a),open=M&&M.status.open,seg=segEq(),est=charges(seg,'BUY',o.q,o.e).total;
+ if(o.q*o.e+est>n.avail){toast('Not enough available paper balance',false);return 'REJECTED · not enough balance incl. '+money(est)+' charges'}
+ if(!open){addPending(a,o,seg,est);return 'PENDING · market closed, fills after the open'}
+ const ex=await execute({sym:o.sym,side:'BUY',q:o.q,type:'LMT',limit:o.e,ref:ltpOf(o.sym)});
+ if(ex.ok){const b=acct();fill(b,{...o,seg,reason:'limit buy'},ex.px,ex);saveAcct(b);renderAcct(true);return `FILLED · ${o.q} @ ${f2(ex.px)} after ${ex.ms} ms${ex.ask?' (ask '+f2(ex.ask)+')':''} · charges ${money(b.hist[0].ch)}`}
+ addPending(acct(),o,seg,est);return 'PENDING · '+ex.why+(ex.b&&ex.b.ask?` (ask ${f2(ex.b.ask)} vs limit ${f2(o.e)})`:'')}
+async function workPending(id){const o0=acct().pending.find(x=>x.id===id);if(!o0)return;const ex=await execute({sym:o0.sym,side:'BUY',q:o0.q,type:'LMT',limit:o0.e,ref:ltpOf(o0.sym)});if(!ex.ok)return;
+ const a=acct(),o=a.pending.find(x=>x.id===id);if(!o)return;a.pending=a.pending.filter(x=>x.id!==id);fill(a,{...o,reason:'pending limit filled'},ex.px,ex);saveAcct(a);toast(`Filled: bought ${o.q} ${o.sym} @ ${f2(ex.px)} after ${ex.ms} ms`,true);renderAcct(true)}
+async function exitPos(id,reason){const p0=acct().pos.find(x=>x.id===id);if(!p0)return false;if(!(M&&M.status.open)){toast('Market is closed: a broker would reject a market exit now',false);return false}
+ const ex=await execute({sym:p0.sym,side:'SELL',q:p0.q,type:'MKT',ref:reason.includes('STOP')?p0.s:reason.includes('TARGET')?p0.t:ltpOf(p0.sym)});if(!ex.ok){toast('Exit failed: '+ex.why,false);return false}
+ const a=acct(),p=a.pos.find(x=>x.id===id);if(!p)return false;closePos(a,p,ex.px,reason,ex);saveAcct(a);renderAcct(true);return true}
+function processAcct(){const a=acct(),open=M&&M.status.open;if(!open)return;
+ for(const o of a.pending){const l=ltpOf(o.sym);if(l!=null&&l<=o.e&&!busy.has(o.id)){busy.add(o.id);workPending(o.id).finally(()=>busy.delete(o.id))}}
+ for(const p of a.pos){const l=ltpOf(p.sym);if(l==null||busy.has(p.id))continue;const why=p.s&&l<=p.s?'STOP HIT':p.t&&l>=p.t?'TARGET HIT':null;if(why){busy.add(p.id);exitPos(p.id,why).finally(()=>busy.delete(p.id))}}}
 let lastTiles={};
 function renderAcct(flash){const a=acct(),n=acctNums(a);$('#acmkt').textContent=MKT=='in'?'INDIA ₹':'USA $';if(document.activeElement!==$('#acap'))$('#acap').value=a.start;
  const tl=[['STARTING CAPITAL',money(a.start),'',0],['AVAILABLE BALANCE',money(n.avail),n.reserved?money(n.reserved)+' reserved by pending':'cash ready to trade',0,1],['INVESTED (AT COST)',money(n.invested),a.pos.length+' open position'+(a.pos.length==1?'':'s'),0],['CURRENT VALUE',money(n.value),n.priced?'at live prices':'some prices not live',0],
-  ['UNREALISED P&L',money(n.unreal),n.invested?(n.unreal/n.invested*100).toFixed(2)+'% on invested':'no open positions',n.unreal],['REALISED P&L',money(a.realized),a.hist.filter(h=>h.side=='SELL').length+' closed trades',a.realized],['NET P&L',money(n.net),'realised + unrealised',n.net,1],['ACCOUNT EQUITY',money(n.equity),(n.ret>=0?'+':'')+n.ret.toFixed(2)+'% return',n.ret]];
+  ['UNREALISED P&L',money(n.unreal),n.invested?'after entry charges':'no open positions',n.unreal],['REALISED P&L',money(a.realized),a.hist.filter(h=>h.side=='SELL').length+' closed · net of charges',a.realized],['CHARGES & TAXES',money(a.charges||0),'brokerage, STT, exchange, GST…',-(a.charges||0)],['NET P&L',money(n.net),'after all charges',n.net,1],['ACCOUNT EQUITY',money(n.equity),(n.ret>=0?'+':'')+n.ret.toFixed(2)+'% return',n.ret],['EXECUTION',a.xs&&a.xs.n?Math.round(a.xs.ms/a.xs.n)+' ms':'–',a.xs&&a.xs.n?'avg latency · slippage '+money(-a.xs.slip):'latency + bid/ask on every fill',0]];
  $('#tiles').innerHTML=tl.map(([l,v,s,sg_,hl],i)=>{const prev=lastTiles[l],cls=prev!=null&&prev!==v?(sg_>=0?' flash-up':' flash-dn'):'';return `<div class="tile${hl?' hl':''}${cls}"><div class="l">${l}</div><div class="v ${sg_>0?'up':sg_<0?'dn':''}">${v}</div><div class="s">${s}</div></div>`}).join('');tl.forEach(([l,v])=>lastTiles[l]=v);
  $('#poscount').textContent=a.pos.length?a.pos.length+' open':'';
- $('#ptab').innerHTML=a.pos.map(p=>{const l=ltpOf(p.sym),pnl=l==null?null:(l-p.avg)*p.q,pc=l==null?null:(l/p.avg-1)*100;return `<tr><td><b>${p.sym}</b><br><span class="mut">${p.time}</span></td><td>${p.q}</td><td>${f2(p.avg)}</td><td>${l==null?'<span class="mut">no live price</span>':f2(l)}</td><td>${money(p.q*(l??p.avg))}</td><td class="${pnl>=0?'up':'dn'}"><b>${pnl==null?'–':money(pnl)}</b></td><td class="${pc>=0?'up':'dn'}">${pc==null?'–':sg(pc)}</td><td class="dn">${f2(p.s)}</td><td class="up">${f2(p.t)}</td><td><button class="xbtn" data-close="${p.id}">CLOSE</button></td></tr>`}).join('')||'<tr><td colspan="10" class="mut">No open positions. Place a paper order on the left.</td></tr>';
+ $('#ptab').innerHTML=a.pos.map(p=>{const l=ltpOf(p.sym),pnl=l==null?null:(l-p.avg)*p.q-(p.buyCh||0),pc=l==null?null:pnl/(p.avg*p.q)*100;return `<tr><td><b>${p.sym}</b><br><span class="mut">${p.time}</span></td><td>${p.q}</td><td>${f2(p.avg)}</td><td>${l==null?'<span class="mut">no live price</span>':f2(l)}</td><td>${money(p.q*(l??p.avg))}</td><td class="${pnl>=0?'up':'dn'}"><b>${pnl==null?'–':money(pnl)}</b></td><td class="${pc>=0?'up':'dn'}">${pc==null?'–':sg(pc)}</td><td class="dn">${f2(p.s)}</td><td class="up">${f2(p.t)}</td><td><button class="xbtn" data-close="${p.id}">${busy.has(p.id)?'SENDING…':'CLOSE'}</button></td></tr>`}).join('')||'<tr><td colspan="10" class="mut">No open positions. Place a paper order on the left.</td></tr>';
  $('#pend').innerHTML=a.pending.map(o=>`<tr><td>${o.time}</td><td><b>${o.sym}</b></td><td>${o.q}</td><td>${f2(o.e)}</td><td>${f2(ltpOf(o.sym))}</td><td>${money(o.q*o.e)}</td><td class="dn">${f2(o.s)}</td><td class="up">${f2(o.t)}</td><td><button class="xbtn" data-cancel="${o.id}">CANCEL</button></td></tr>`).join('')||'<tr><td colspan="9" class="mut">None.</td></tr>';
- $('#hist').innerHTML=a.hist.slice(0,40).map((x,i)=>`<tr class="${flash&&!i?'new':''}"><td>${x.time}</td><td class="${x.side=='BUY'?'up':'dn'}">${x.side}</td><td>${x.sym}</td><td>${x.q}</td><td>${f2(x.px)}</td><td class="mut">${x.reason}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}">${x.pnl==null?'':money(x.pnl)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">No orders yet.</td></tr>';
- $('#ptab').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const a=acct(),p=a.pos.find(x=>String(x.id)==b.dataset.close);if(!p)return;const l=ltpOf(p.sym);if(l==null){toast('No live price for '+p.sym+' — cannot close at market',false);return}closePos(a,p,l,'closed by you');saveAcct(a);renderAcct(true)});
+ $('#ohist').innerHTML=a.hist.slice(0,40).map((x,i)=>`<tr class="${flash&&!i?'new':''}"><td>${x.time}</td><td class="${x.side=='BUY'?'up':'dn'}">${x.side}</td><td>${x.sym}</td><td>${x.q}</td><td>${f2(x.px)}</td><td class="mut">${x.reason}</td><td title="${x.chd||''}" class="mut">${x.ch!=null?money(x.ch):''}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}" title="${x.gross!=null?'gross '+money(x.gross):''}">${x.pnl==null?'':money(x.pnl)}</td></tr>`).join('')||'<tr><td colspan="8" class="mut">No orders yet.</td></tr>';
+ $('#ptab').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const p=acct().pos.find(x=>String(x.id)==b.dataset.close);if(!p||busy.has(p.id))return;busy.add(p.id);b.textContent='SENDING…';exitPos(p.id,'closed by you').finally(()=>busy.delete(p.id))});
  $('#pend').querySelectorAll('[data-cancel]').forEach(b=>b.onclick=()=>{const a=acct();a.pending=a.pending.filter(x=>String(x.id)!=b.dataset.cancel);a.hist.unshift({time:stamp(),side:'CANCEL',sym:'',q:'',px:null,reason:'pending order cancelled',pnl:null});saveAcct(a);renderAcct(true)});
  drawEq(a)}
 function drawEq(a){const c=fit($('#eqc')),W=c.canvas.W,H=c.canvas.H,e=(a.eq||[]).map(x=>x[1]);c.clearRect(0,0,W,H);c.font='9px monospace';c.fillStyle='#5d7a70';c.fillText('EQUITY CURVE (this browser, live)',0,9);if(e.length<2)return;
@@ -559,7 +628,7 @@ function setCapital(getA,saveA,inp,render){const a=getA(),v=+$(inp).value;if(!(v
 $('#asetcap').onclick=()=>setCapital(acct,saveAcct,'#acap',renderAcct);$('#acap').onkeydown=e=>{if(e.key=='Enter')$('#asetcap').click()};
 let rstArm=false;$('#areset').onclick=()=>{if(!rstArm){rstArm=true;$('#areset').textContent='CLICK AGAIN TO RESET';setTimeout(()=>{rstArm=false;$('#areset').textContent='RESET ACCOUNT'},3000);return}
  rstArm=false;$('#areset').textContent='RESET ACCOUNT';const cap=Math.max(1000,+$('#acap').value||CAP0[MKT]);localStorage.setItem(AK(),JSON.stringify({start:cap,cash:cap,realized:0,pos:[],pending:[],hist:[],eq:[]}));renderAcct(true);toast('Paper account reset to '+money(cap),true)};
-$('#closeall').onclick=()=>{const a=acct();let n=0;for(const p of [...a.pos]){const l=ltpOf(p.sym);if(l!=null){closePos(a,p,l,'close all');n++}}saveAcct(a);renderAcct(true);if(!n)toast('Nothing to close (or no live prices)',false)};
+$('#closeall').onclick=()=>{const ps=acct().pos.filter(p=>!busy.has(p.id));if(!ps.length)return toast('Nothing to close',false);ps.forEach(p=>{busy.add(p.id);exitPos(p.id,'close all').finally(()=>busy.delete(p.id))})};
 
 // ================= F&O paper trading =================
 const FTK='dt_fno_acct',FTCAP=500000;let FB=null,ftSel=null,ftHist={},ftSide='BUY',ftType='MKT',ftBusy=false,ftPrev={},FTL={};
@@ -568,11 +637,19 @@ function ftsave(a){a.eq=(a.eq||[]).slice(-600);localStorage.setItem(FTK,JSON.str
 const inr=x=>(x<0?'-':'')+'₹'+Math.abs(x).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const isFut=s=>/FUT$/.test(s);const MARGIN=0.15;
 const ftLtp=s=>FTL[s]??null;
-function ftNums(a=fta()){let used=0,mtm=0,val=0;a.pos.forEach(p=>{const l=ftLtp(p.sym)??p.avg,pnl=(l-p.avg)*p.q*(p.side=='SELL'?-1:1);mtm+=pnl;used+=p.block;val+=p.block+pnl});const reserved=a.pending.reduce((s,o)=>s+o.block,0);const eq=a.cash+val;return{used,mtm,reserved,avail:a.cash-reserved,eq,net:eq-a.start}}
+function ftNums(a=fta()){let used=0,mtm=0,val=0;a.pos.forEach(p=>{const l=ftLtp(p.sym)??p.avg,g=(l-p.avg)*p.q*(p.side=='SELL'?-1:1);mtm+=g-(p.inCh||0);used+=p.block;val+=p.block+g});const reserved=a.pending.reduce((s,o)=>s+o.block,0);const eq=a.cash+val;return{used,mtm,reserved,avail:a.cash-reserved,eq,net:eq-a.start}}
 function ftBlock(sym,side,px,q){if(isFut(sym))return px*q*MARGIN;if(side=='SELL')return ((FB&&FB.spot)||px)*q*MARGIN;return px*q}
-function ftFill(a,o,px){const block=ftBlock(o.sym,o.side,px,o.q);a.cash-=block;a.pos.push({id:Date.now()+Math.random(),sym:o.sym,side:o.side,q:o.q,lots:o.lots,lot:o.lot,avg:px,block,s:o.s,t:o.t,time:stamp()});
- a.hist.unshift({time:stamp(),txt:`${o.side} ${o.lots} lot${o.lots>1?'s':''} (${o.q}) ${o.sym} @ ${f2(px)}`,pnl:null});toast(`${o.side} ${o.q} ${o.sym} @ ${f2(px)} (paper)`,true)}
-function ftClose(a,p,px,why){const pnl=(px-p.avg)*p.q*(p.side=='SELL'?-1:1);a.cash+=p.block+pnl;a.realized+=pnl;a.pos=a.pos.filter(x=>x!==p);a.hist.unshift({time:stamp(),txt:`EXIT ${p.sym} ${p.q} @ ${f2(px)} · ${why}`,pnl});toast(`${why}: ${p.sym} P&L ${inr(pnl)}`,pnl>=0)}
+function ftFill(a,o,px,ex){const seg=segFo(o.sym),c=charges(seg,o.side,o.q,px),block=ftBlock(o.sym,o.side,px,o.q);a.cash-=block+c.total;a.charges=(a.charges||0)+c.total;trackExec(a,ex,o.q);
+ a.pos.push({id:Date.now()+Math.random(),sym:o.sym,side:o.side,q:o.q,lots:o.lots,lot:o.lot,avg:px,block,inCh:c.total,s:o.s,t:o.t,time:stamp()});
+ a.hist.unshift({time:stamp(),txt:`${o.side} ${o.lots} lot${o.lots>1?'s':''} (${o.q}) ${o.sym} @ ${f2(px)}${exTxt(ex)}`,ch:c.total,chd:chTxt(c),pnl:null});toast(`${o.side} ${o.q} ${o.sym} @ ${f2(px)}${ex?' after '+ex.ms+' ms':''} · charges ${inr(c.total)}`,true)}
+function ftClose(a,p,px,why,ex){const side=p.side=='BUY'?'SELL':'BUY',c=charges(segFo(p.sym),side,p.q,px),g=(px-p.avg)*p.q*(p.side=='SELL'?-1:1),net=g-(p.inCh||0)-c.total;
+ a.cash+=p.block+g-c.total;a.realized+=net;a.charges=(a.charges||0)+c.total;trackExec(a,ex,p.q);a.pos=a.pos.filter(x=>x.id!==p.id);
+ a.hist.unshift({time:stamp(),txt:`EXIT ${p.sym} ${p.q} @ ${f2(px)} · ${why}${exTxt(ex)}`,ch:c.total,chd:chTxt(c),pnl:net,gross:g});toast(`${why}: ${p.sym} net P&L ${inr(net)} (charges ${inr((p.inCh||0)+c.total)})`,net>=0)}
+async function ftExit(id,why){const p0=fta().pos.find(x=>x.id===id);if(!p0)return false;if(!ftMarketOpen()){toast('NSE is closed: a broker would reject a market exit now',false);return false}
+ const ex=await execute({sym:p0.sym,side:p0.side=='BUY'?'SELL':'BUY',q:p0.q,type:'MKT',ref:why.includes('STOP')?p0.s:why.includes('TARGET')?p0.t:ftLtp(p0.sym)});if(!ex.ok){toast('Exit failed: '+ex.why,false);return false}
+ const a=fta(),p=a.pos.find(x=>x.id===id);if(!p)return false;ftClose(a,p,ex.px,why,ex);ftsave(a);ftRender();return true}
+async function ftWorkPending(id){const o0=fta().pending.find(x=>x.id===id);if(!o0)return;const ex=await execute({sym:o0.sym,side:o0.side,q:o0.q,type:'LMT',limit:o0.lim,ref:ftLtp(o0.sym)});if(!ex.ok)return;
+ const a=fta(),o=a.pending.find(x=>x.id===id);if(!o)return;a.pending=a.pending.filter(x=>x.id!==id);a.cash+=o.block;ftFill(a,o,ex.px,ex);ftsave(a);ftRender()}
 function ftMarketOpen(){return CLK&&CLK.in&&CLK.in.status.open}
 async function ftEnter(){if(MKT!='in')setMkt('in');setTimeout(()=>{ftc=fit($('#ftc'))},40);
  if(!$('#ftlist').children.length){try{const u=await api('/api/fnop/underlyings');$('#ftlist').innerHTML=u.map(x=>`<option value="${x.name}">${x.index?'index':'stock'} · lot ${x.lot}</option>`).join('')}catch(e){toast('F&O list: '+e.message,false)}}
@@ -596,23 +673,23 @@ function ftChain(b){const cell=(o,side)=>{if(!o)return '<td></td>';const prev=ft
  $('#ftchain').innerHTML=`<table><thead><tr><th style="color:#ff8a9b">CALL</th><th>STRIKE</th><th style="color:#7ff0b8">PUT</th></tr></thead><tbody>${b.rows.map(r=>`<tr class="${r.strike==b.atm?'atm':''}">${cell(r.CE,'CE')}<td class="k">${r.strike}</td>${cell(r.PE,'PE')}</tr>`).join('')}
  ${b.fut?`<tr><td colspan="3" class="px${ftSel==b.fut.sym?' sel':''}" data-s="${b.fut.sym}" style="color:var(--t);padding:8px">FUTURE ${b.fut.expiry} · ${f2(b.fut.ltp)}</td></tr>`:''}</tbody></table>`;
  $('#ftchain').querySelectorAll('[data-s]').forEach(td=>td.onclick=()=>{ftSel=td.dataset.s;$('#ftsl').value='';$('#fttg').value='';$('#ftlim').value=f2(FTL[ftSel]);ftChain(FB);ftRender()})}
-function ftProcess(){const a=fta();let ch=false;const open=ftMarketOpen();
- if(open)for(const o of [...a.pending]){const l=ftLtp(o.sym);if(l==null)continue;if(o.side=='BUY'?l<=o.lim:l>=o.lim){a.pending=a.pending.filter(x=>x!==o);a.cash+=o.block;ftFill(a,o,l);ch=true}}
- for(const p of [...a.pos]){const l=ftLtp(p.sym);if(l==null)continue;const lg=p.side=='BUY';if(p.s&&(lg?l<=p.s:l>=p.s)){ftClose(a,p,l,'STOP HIT');ch=true}else if(p.t&&(lg?l>=p.t:l<=p.t)){ftClose(a,p,l,'TARGET HIT');ch=true}}
- const n=ftNums(a);if(open||!(a.eq||[]).length){a.eq=a.eq||[];a.eq.push([Date.now(),n.eq])}ftsave(a)}
+function ftProcess(){const a=fta();const open=ftMarketOpen();
+ if(open)for(const o of a.pending){const l=ftLtp(o.sym);if(l==null||busy.has(o.id))continue;if(o.side=='BUY'?l<=o.lim:l>=o.lim){busy.add(o.id);ftWorkPending(o.id).finally(()=>busy.delete(o.id))}}
+ if(open)for(const p of a.pos){const l=ftLtp(p.sym);if(l==null||busy.has(p.id))continue;const lg=p.side=='BUY',why=p.s&&(lg?l<=p.s:l>=p.s)?'STOP HIT':p.t&&(lg?l>=p.t:l<=p.t)?'TARGET HIT':null;if(why){busy.add(p.id);ftExit(p.id,why).finally(()=>busy.delete(p.id))}}
+ const b=fta(),n=ftNums(b);if(open||!(b.eq||[]).length){b.eq=b.eq||[];b.eq.push([Date.now(),n.eq])}ftsave(b)}
 function ftRender(){const a=fta(),n=ftNums(a);if(document.activeElement!==$('#ftcap'))$('#ftcap').value=a.start;
- const t=[['CAPITAL',inr(a.start),0],['AVAILABLE',inr(n.avail),0,1],['MARGIN / PREMIUM USED',inr(n.used),0],['UNREALISED P&L',inr(n.mtm),n.mtm],['REALISED P&L',inr(a.realized),a.realized],['NET P&L',inr(n.net),n.net,1]];
+ const t=[['CAPITAL',inr(a.start),0],['AVAILABLE',inr(n.avail),0,1],['MARGIN / PREMIUM USED',inr(n.used),0],['UNREALISED (after charges)',inr(n.mtm),n.mtm],['REALISED (net)',inr(a.realized),a.realized],['CHARGES & TAXES',inr(a.charges||0),-(a.charges||0)],['NET P&L',inr(n.net),n.net,1],['AVG FILL LATENCY',a.xs&&a.xs.n?Math.round(a.xs.ms/a.xs.n)+' ms':'–',0]];
  $('#fttiles').innerHTML=t.map(([l,v,sgn,hl])=>`<div class="tile${hl?' hl':''}"><div class="l">${l}</div><div class="v ${sgn>0?'up':sgn<0?'dn':''}">${v}</div></div>`).join('');
- $('#ftpos').innerHTML=a.pos.map(p=>{const l=ftLtp(p.sym),pnl=l==null?null:(l-p.avg)*p.q*(p.side=='SELL'?-1:1);return `<tr><td><b class="${p.side=='BUY'?'up':'dn'}">${p.side}</b> ${p.sym}<br><span class="mut">${p.lots} lot · SL ${p.s?f2(p.s):'–'} · TG ${p.t?f2(p.t):'–'}</span></td><td>${p.q}</td><td>${f2(p.avg)}</td><td>${f2(l)}</td><td class="${pnl>=0?'up':'dn'}"><b>${pnl==null?'–':inr(pnl)}</b></td><td><button class="xbtn" data-x="${p.id}">EXIT</button></td></tr>`}).join('')||'<tr><td class="mut">No positions. Click a price in the chain, then BUY or SELL.</td></tr>';
+ $('#ftpos').innerHTML=a.pos.map(p=>{const l=ftLtp(p.sym),pnl=l==null?null:(l-p.avg)*p.q*(p.side=='SELL'?-1:1)-(p.inCh||0);return `<tr><td><b class="${p.side=='BUY'?'up':'dn'}">${p.side}</b> ${p.sym}<br><span class="mut">${p.lots} lot · SL ${p.s?f2(p.s):'–'} · TG ${p.t?f2(p.t):'–'}</span></td><td>${p.q}</td><td>${f2(p.avg)}</td><td>${f2(l)}</td><td class="${pnl>=0?'up':'dn'}"><b>${pnl==null?'–':inr(pnl)}</b></td><td><button class="xbtn" data-x="${p.id}">${busy.has(p.id)?'SENDING…':'EXIT'}</button></td></tr>`}).join('')||'<tr><td class="mut">No positions. Click a price in the chain, then BUY or SELL.</td></tr>';
  $('#ftpend').innerHTML=a.pending.map(o=>`<tr><td>${o.side} ${o.q} ${o.sym} @ ${f2(o.lim)}</td><td>LTP ${f2(ftLtp(o.sym))}</td><td><button class="xbtn" data-c="${o.id}">CANCEL</button></td></tr>`).join('')||'<tr><td class="mut">None.</td></tr>';
- $('#fthist').innerHTML=a.hist.slice(0,30).map(x=>`<tr><td class="mut" style="white-space:nowrap">${x.time}</td><td>${x.txt}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}">${x.pnl==null?'':inr(x.pnl)}</td></tr>`).join('')||'<tr><td class="mut">No trades yet.</td></tr>';
- $('#ftpos').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const a=fta(),p=a.pos.find(x=>String(x.id)==b.dataset.x);const l=p&&ftLtp(p.sym);if(l==null)return toast('No price for '+(p&&p.sym),false);ftClose(a,p,l,'exited by you');ftsave(a);ftRender()});
+ $('#fthist').innerHTML=a.hist.slice(0,30).map(x=>`<tr><td class="mut" style="white-space:nowrap">${x.time}</td><td>${x.txt}${x.ch!=null?`<br><span class="mut">charges ${inr(x.ch)}: ${x.chd||''}</span>`:''}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}" title="${x.gross!=null?'gross '+inr(x.gross):''}">${x.pnl==null?'':inr(x.pnl)}</td></tr>`).join('')||'<tr><td class="mut">No trades yet.</td></tr>';
+ $('#ftpos').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const p=fta().pos.find(x=>String(x.id)==b.dataset.x);if(!p||busy.has(p.id))return;busy.add(p.id);b.textContent='SENDING…';ftExit(p.id,'exited by you').finally(()=>busy.delete(p.id))});
  $('#ftpend').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const a=fta(),o=a.pending.find(x=>String(x.id)==b.dataset.c);if(!o)return;a.pending=a.pending.filter(x=>x!==o);a.cash+=o.block;a.hist.unshift({time:stamp(),txt:'cancelled '+o.sym,pnl:null});ftsave(a);ftRender()});
  // ticket
  const l=ftSel?ftLtp(ftSel):null,lot=FB?FB.lot:1,lots=Math.max(1,+$('#ftlots').value||1),q=lots*lot,px=ftType=='LMT'?(+$('#ftlim').value||l):l;
  $('#ftsym').textContent=ftSel||'select a contract in the chain';
  if(l!=null){const h=ftHist[ftSel]||[],first=h.length?h[0][1]:l,d=l-first;$('#ftbig').textContent=f2(l);$('#ftbig').style.color=d>0?G:d<0?R:'var(--t)';$('#ftchg').innerHTML=h.length>1?`<span class="${d>=0?'up':'dn'}">${d>=0?'+':''}${d.toFixed(2)} since you opened this tab</span>`:''}
- const blk=ftSel&&px?ftBlock(ftSel,ftSide,px,q):0;$('#ftcost').innerHTML=ftSel?`QTY <b style="color:var(--t)">${q}</b> (${lots} × ${lot}) · ${isFut(ftSel)||ftSide=='SELL'?'MARGIN (~15%)':'PREMIUM'} <b style="color:var(--t)">${inr(blk)}</b> · AVAILABLE <b style="color:var(--t)">${inr(n.avail)}</b>`:'';
+ const blk=ftSel&&px?ftBlock(ftSel,ftSide,px,q):0,cE=ftSel&&px?charges(segFo(ftSel),ftSide,q,px):null,cX=ftSel&&px?charges(segFo(ftSel),ftSide=='BUY'?'SELL':'BUY',q,px):null;$('#ftcost').innerHTML=ftSel&&cE?`QTY <b style="color:var(--t)">${q}</b> (${lots} × ${lot}) · ${isFut(ftSel)||ftSide=='SELL'?'MARGIN (~15%)':'PREMIUM'} <b style="color:var(--t)">${inr(blk)}</b> · AVAILABLE <b style="color:var(--t)">${inr(n.avail)}</b><br>CHARGES entry <b style="color:var(--t)" title="${chTxt(cE)}">${inr(cE.total)}</b> + exit ≈ ${inr(cX.total)} · breakeven ${ftSide=='BUY'?'+':'−'}${f2((cE.total+cX.total)/q)} per unit`:'';
  const go=$('#ftgo');go.textContent=`${ftSide} ${q||''} ${ftSel||''}`;go.style.background=ftSide=='BUY'?G:R;go.disabled=!ftSel||l==null;
  $('#ftnote').textContent=(FB&&FB.src=='model'?'MODEL PRICES: fair value from the live underlying, not exchange quotes. ':'')+(ftMarketOpen()?'':'NSE is closed: market orders are refused, limit orders wait for the open. ')+'Paper only — nothing is sent to a broker.';
  const eh=a.eq||[];if(eh.length<1)return}
@@ -631,16 +708,18 @@ $('#ftside').querySelectorAll('button').forEach(b=>b.onclick=()=>{ftSide=b.datas
 $('#fttype').querySelectorAll('button').forEach(b=>b.onclick=()=>{ftType=b.dataset.v;$('#fttype').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('#ftlim').disabled=ftType!='LMT';if(ftSel)$('#ftlim').value=f2(ftLtp(ftSel));ftRender()});
 $('#ftm').onclick=()=>{$('#ftlots').value=Math.max(1,(+$('#ftlots').value||1)-1);ftRender()};$('#ftp').onclick=()=>{$('#ftlots').value=(+$('#ftlots').value||1)+1;ftRender()};$('#ftlots').oninput=ftRender;
 $('#ftname').onkeydown=e=>{if(e.key=='Enter'){ftSel=null;$('#ftexp').dataset.for='';ftTick()}};$('#ftname').onchange=()=>{ftSel=null;$('#ftexp').dataset.for='';ftTick()};$('#ftexp').onchange=()=>{ftSel=null;ftTick()};$('#ftwid').onchange=ftTick;
-$('#ftgo').onclick=()=>{if(!ftSel||!FB)return;const l=ftLtp(ftSel);if(l==null)return;const a=fta(),n=ftNums(a),lots=Math.max(1,+$('#ftlots').value||1),q=lots*FB.lot,sl=+$('#ftsl').value||null,tg=+$('#fttg').value||null;
+$('#ftgo').onclick=async()=>{if(!ftSel||!FB)return;const l=ftLtp(ftSel);if(l==null)return;const a=fta(),n=ftNums(a),lots=Math.max(1,+$('#ftlots').value||1),q=lots*FB.lot,sl=+$('#ftsl').value||null,tg=+$('#fttg').value||null;
  if(sl&&(ftSide=='BUY'?sl>=l:sl<=l))return toast('Stop-loss must be '+(ftSide=='BUY'?'below':'above')+' the price',false);if(tg&&(ftSide=='BUY'?tg<=l:tg>=l))return toast('Target must be '+(ftSide=='BUY'?'above':'below')+' the price',false);
  const o={sym:ftSel,side:ftSide,lots,lot:FB.lot,q,s:sl,t:tg};
- if(ftType=='MKT'){if(!ftMarketOpen())return toast('NSE is closed: use a LIMIT order, it fills after the open',false);const blk=ftBlock(ftSel,ftSide,l,q);if(blk>n.avail)return toast('Not enough available balance: need '+inr(blk),false);ftFill(a,o,l)}
- else{const lim=+$('#ftlim').value;if(!(lim>0))return toast('Enter a limit price',false);const blk=ftBlock(ftSel,ftSide,lim,q);if(blk>n.avail)return toast('Not enough available balance: need '+inr(blk),false);a.cash-=blk;a.pending.unshift({id:Date.now()+Math.random(),...o,lim,block:blk,time:stamp()});toast(`Limit ${ftSide} ${q} ${ftSel} @ ${f2(lim)} placed`,true)}
- ftsave(a);ftRender()};
+ if(ftType=='MKT'){if(!ftMarketOpen())return toast('NSE is closed: use a LIMIT order, it fills after the open',false);const need=ftBlock(ftSel,ftSide,l,q)+charges(segFo(ftSel),ftSide,q,l).total;if(need>n.avail)return toast('Not enough available balance: need '+inr(need),false);
+  const go=$('#ftgo');go.disabled=true;go.textContent='SENT · waiting for the exchange…';const ex=await execute({sym:o.sym,side:o.side,q,type:'MKT',ref:l});go.disabled=false;
+  if(!ex.ok){ftRender();return toast('Order failed: '+ex.why,false)}const b=fta();ftFill(b,o,ex.px,ex);ftsave(b);ftRender();return}
+ const lim=+$('#ftlim').value;if(!(lim>0))return toast('Enter a limit price',false);const blk=ftBlock(ftSel,ftSide,lim,q)+charges(segFo(ftSel),ftSide,q,lim).total;if(blk>n.avail)return toast('Not enough available balance: need '+inr(blk),false);
+ a.cash-=blk;a.pending.unshift({id:Date.now()+Math.random(),...o,lim,block:blk,time:stamp()});toast(`Limit ${ftSide} ${q} ${ftSel} @ ${f2(lim)} placed`,true);ftsave(a);ftRender()};
 $('#ftsetcap').onclick=()=>{const a=fta(),v=+$('#ftcap').value;if(!(v>0))return toast('Enter a positive amount',false);const d=v-a.start;if(a.cash+d<0)return toast('Too much is in use to lower capital that far',false);a.start=v;a.cash+=d;a.hist.unshift({time:stamp(),txt:'capital set to '+inr(v),pnl:null});ftsave(a);$('#ftcap').blur();ftRender();toast('F&O paper capital set to '+inr(v),true)};
 $('#ftcap').onkeydown=e=>{if(e.key=='Enter')$('#ftsetcap').click()};
 let ftArm=false;$('#ftreset').onclick=()=>{if(!ftArm){ftArm=true;$('#ftreset').textContent='AGAIN?';setTimeout(()=>{ftArm=false;$('#ftreset').textContent='RESET'},3000);return}ftArm=false;$('#ftreset').textContent='RESET';const v=+$('#ftcap').value||FTCAP;localStorage.setItem(FTK,JSON.stringify({start:v,cash:v,realized:0,pos:[],pending:[],hist:[],eq:[]}));ftRender()};
-$('#ftcloseall').onclick=()=>{const a=fta();for(const p of [...a.pos]){const l=ftLtp(p.sym);if(l!=null)ftClose(a,p,l,'exit all')}ftsave(a);ftRender()};
+$('#ftcloseall').onclick=()=>{fta().pos.filter(p=>!busy.has(p.id)).forEach(p=>{busy.add(p.id);ftExit(p.id,'exit all').finally(()=>busy.delete(p.id))})};
 let ftLast=0;setInterval(()=>{const live=FB&&FB.src=='angel';if(live||Date.now()-ftLast>950){ftLast=Date.now();ftTick()}},350);
 
 // ================= Bookmap (Angel One 5-level depth, streamed) =================
@@ -705,10 +784,10 @@ async function scTrade(x,manual){if(scTrading)return;scTrading=true;try{const {r
  let sym,px,side;if(inst=='fut'){if(!b.fut||b.fut.ltp==null)throw new Error('no future price for '+r.name);sym=b.fut.sym;px=b.fut.ltp;side=s.side=='LONG'?'BUY':'SELL'}
  else{const row=b.rows.find(z=>z.strike==b.atm)||b.rows[Math.floor(b.rows.length/2)],o=s.side=='LONG'?row.CE:row.PE;if(!o||o.ltp==null)throw new Error('no ATM option price for '+r.name);sym=o.sym;px=o.ltp;side='BUY'}
  const q=lots*b.lot,lg=side=='BUY',sl=tick_(lg?px*(1-slp):px*(1+slp)),tg=tick_(lg?px*(1+tgp):px*(1-tgp));
- const a=fta(),n=ftNums(a),blk=ftBlock(sym,side,px,q);if(blk>n.avail)throw new Error(`not enough F&O paper balance for ${sym}: need ${inr(blk)}, have ${inr(n.avail)}`);
- FTL[sym]=px;FB=FB&&FB.name==b.name?FB:b;ftFill(a,{sym,side,lots,lot:b.lot,q,s:sl,t:tg},px);ftsave(a);
+ const n=ftNums(),blk=ftBlock(sym,side,px,q)+charges(segFo(sym),side,q,px).total;if(blk>n.avail)throw new Error(`not enough F&O paper balance for ${sym}: need ${inr(blk)}, have ${inr(n.avail)}`);
+ FTL[sym]=px;FB=FB&&FB.name==b.name?FB:b;const ex=await execute({sym,side,q,type:'MKT',ref:px});if(!ex.ok)throw new Error('order not filled: '+ex.why);const a=fta();ftFill(a,{sym,side,lots,lot:b.lot,q,s:sl,t:tg},ex.px,ex);ftsave(a);
  const done=scTradedToday();done.push(r.name);localStorage.setItem('dt_sc_done_'+today(),JSON.stringify(done));
- logAuto(`${manual?'MANUAL':'AUTO'} ${side} ${lots} lot (${q}) ${sym} @ ${f2(px)} · SL ${f2(sl)} · TG ${f2(tg)} · ${s.label} ${r.name} ${sg(r.pct)}${b.src=='model'?' · MODEL price':''}`,lg?'up':'dn');
+ logAuto(`${manual?'MANUAL':'AUTO'} ${side} ${lots} lot (${q}) ${sym} @ ${f2(ex.px)} (${ex.ms} ms, ref ${f2(px)}) · charges ${inr(a.hist[0].ch)} · SL ${f2(sl)} · TG ${f2(tg)} · ${s.label} ${r.name} ${sg(r.pct)}${b.src=='model'?' · MODEL price':''}`,lg?'up':'dn');
  }catch(e){logAuto('skipped '+x.r.name+': '+e.message,'mut');if(manual)toast(e.message,false)}finally{scTrading=false}}
 const tick_=v=>Math.max(.05,Math.round(v/.05)*.05);
 function squarify(items,x,y,w,h){const out=[];let rest=items.filter(i=>i.v>0),X=x,Y=y,W=w,H=h,sum=rest.reduce((s,i)=>s+i.v,0);
@@ -761,9 +840,9 @@ $('#osz').onclick=()=>{const e=+$('#oent').value,s=+$('#ostp').value,t=+$('#otgt
  if(t<=e)return tk.innerHTML='<span class="dn">BLOCK · target must be above entry.</span>';
  const lot=Math.max(1,+$('#olot').value||1),risk=e-s,avail=acctNums().avail,q=Math.floor(Math.min(mx/risk,Math.min(bud,avail)/e)/lot)*lot;if(avail<e*lot)return tk.innerHTML=`<span class="dn">BLOCK · available paper balance ${money(avail)} cannot buy one lot (${money(e*lot)}).</span>`;if(q<1)return tk.innerHTML=lot>1?`<span class="dn">BLOCK · one lot (${lot}) risks ${CUR}${(risk*lot).toLocaleString('en-IN',{maximumFractionDigits:0})} at the stop, more than your ${CUR}${mx} max loss (or the budget is too small). Tighten the stop or raise the limit.</span>`:`<span class="dn">BLOCK · ${CUR}${f2(risk)}/share risk is more than your ${CUR}${mx} max loss. No smaller order offered.</span>`;
  const rr=(t-e)/risk;if(rr<1.5)return tk.innerHTML=`<span class="dn">BLOCK · reward:risk ${rr.toFixed(2)} is below the 1.5 minimum.</span>`;
- const open=M&&M.status.open;cur={sym,q,e,s,t,loss:q*risk,lot};
- tk.innerHTML=`<span class="up">PASS</span> · size &amp; risk rules OK${open?'':' · <span style="color:var(--y)">market closed: a live broker would hold this until the open</span>'}\nBUY ${q} ${sym} @ ${e.toFixed(2)} limit  (${CUR}${f2(q*e)})\n  stop-loss   ${s.toFixed(2)}\n  take-profit ${t.toFixed(2)}\n  max loss at stop ${CUR}${f2(cur.loss)} · R:R ${rr.toFixed(2)}\nPAPER ONLY. Uses ${money(q*e)} of your ${money(avail)} available paper balance.`;$('#oyes').disabled=false};
-$('#oyes').onclick=()=>{if(!cur)return;const res=placeOrder(cur);$('#oyes').disabled=true;$('#ticket').innerHTML+=`\n\n<span class="${res.startsWith('REJ')?'dn':'up'}">${res}</span>`;cur=null};
+ const open=M&&M.status.open,sg_=segEq(),cIn=charges(sg_,'BUY',q,e),cT=charges(sg_,'SELL',q,t),cS=charges(sg_,'SELL',q,s);cur={sym,q,e,s,t,loss:q*risk+cIn.total+cS.total,lot};
+ tk.innerHTML=`<span class="up">PASS</span> · size &amp; risk rules OK${open?'':' · <span style="color:var(--y)">market closed: a live broker would hold this until the open</span>'}\nBUY ${q} ${sym} @ ${e.toFixed(2)} limit  (${CUR}${f2(q*e)})\n  stop-loss   ${s.toFixed(2)}\n  take-profit ${t.toFixed(2)}\n  max loss at stop ${money(cur.loss)} incl. charges · R:R ${rr.toFixed(2)}\n  charges: entry ${money(cIn.total)} + exit ${money(cT.total)} at target = ${money(cIn.total+cT.total)} (${BROKERS[EXEC.broker].name}, ${STAT[sg_]?STAT[sg_].label:'US'})\n  net profit at target ${money(q*(t-e)-cIn.total-cT.total)} · breakeven needs +${f2((cIn.total+cT.total)/q)}/share\n  fills after ~${EXEC.lat} ms at the ask, not at the last price\nPAPER ONLY. Uses ${money(q*e)} of your ${money(avail)} available paper balance.`;$('#oyes').disabled=false};
+$('#oyes').onclick=async()=>{if(!cur)return;const o=cur;cur=null;$('#oyes').disabled=true;$('#ticket').innerHTML+=`\n\n<span style="color:var(--y)" id="osending">SENT · waiting for the exchange…</span>`;const res=await placeOrder(o);$('#osending').outerHTML=`<span class="${res.startsWith('REJ')?'dn':'up'}">${res}</span>`};
 renderAcct();
 
 addEventListener('resize',resizeAll);resizeAll();frame();setMkt(MKT,true);
