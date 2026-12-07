@@ -521,7 +521,7 @@ $('#fsort').onchange=renderFuts;$('#fgo').onclick=()=>{FC=null;loadChain()};$('#
 // Rates read on 7 Dec 2026 from angelone.in/exchange-transaction-charges and zerodha.com/charges.
 // Statutory charges (STT, exchange, SEBI, stamp duty, GST) are the same at every Indian broker; brokerage differs.
 const STAT={EQ_INTRA:{stt:[0,.00025],ex:.0000307,stamp:.00003,ipft:1e-9,label:'Equity intraday'},EQ_DEL:{stt:[.001,.001],ex:.0000307,stamp:.00015,ipft:1e-9,label:'Equity delivery'},
- FUT:{stt:[0,.0005],ex:.0000183,stamp:.00002,ipft:5e-7,label:'Index/stock futures'},OPT:{stt:[0,.0015],ex:.0003553,stamp:.00003,ipft:2e-5,label:'Options (on premium)'}};
+ FUT:{stt:[0,.0005],ex:.0000183,stamp:.00002,ipft:1e-9,label:'Index/stock futures'},OPT:{stt:[0,.0015],ex:.0003553,stamp:.00003,ipft:1e-9,label:'Options (on premium)'}};
 const SEBI_FEE=1e-6,GST_RATE=.18;
 const BROKERS={angel:{name:'Angel One',EQ_INTRA:t=>Math.max(5,Math.min(20,t*.001)),EQ_DEL:t=>Math.max(5,Math.min(20,t*.001)),FUT:()=>20,OPT:()=>20,dp:20,txt:'Equity: lower of ₹20 or 0.1% (min ₹5) · F&O: ₹20 per executed order · DP ₹20 + GST per scrip on delivery sells'},
  zerodha:{name:'Zerodha',EQ_INTRA:t=>Math.min(20,t*.0003),EQ_DEL:()=>0,FUT:t=>Math.min(20,t*.0003),OPT:()=>20,dp:13,txt:'Intraday and futures: lower of ₹20 or 0.03% · delivery ₹0 · options ₹20 per order · DP ₹13 + GST'},
@@ -554,6 +554,14 @@ async function execute(o){const t0=performance.now(),lat=Math.max(40,EXEC.lat+(M
 const exTxt=ex=>ex?` · ${ex.ms} ms · ref ${f2(ex.ref)} → ${f2(ex.px)} (slippage ${ex.slip>0?'-':'+'}${Math.abs(ex.slip).toFixed(2)}${ex.modeled?', est. spread':ex.levels>1?', '+ex.levels+' levels':''})`:'';
 function trackExec(a,ex,q){if(!ex)return;a.xs=a.xs||{n:0,ms:0,slip:0};a.xs.n++;a.xs.ms+=ex.ms;a.xs.slip+=ex.slip*q}
 const busy=new Set();
+// After every fill, ask Angel One's estimateCharges API for the exact charges and correct the account by the difference.
+async function officialCharges(kind,hid,sym,side,q,px,seg){if(EXEC.broker!='angel'||kind=='eq'&&MKT!='in')return;
+ const prod=seg=='EQ_DEL'?'DELIVERY':seg=='EQ_INTRA'?'INTRADAY':'CARRYFORWARD';let r;
+ try{r=await tfetch(`/api/charges?sym=${encodeURIComponent(sym)}&side=${side}&q=${q}&px=${px}&product=${prod}`,8000).then(x=>x.json())}catch(e){return}if(!r||r.error||r.total==null)return;
+ const A=kind=='eq'?acct():fta(),hh=A.hist.find(x=>x.hid===hid);if(!hh)return;const d=r.total-hh.ch;
+ A.cash-=d;A.charges=(A.charges||0)+d;if(hh.pnl!=null){hh.pnl-=d;A.realized-=d}else{const p=A.pos.find(x=>x.hid===hid);if(p){if(kind=='eq')p.buyCh=(p.buyCh||0)+d;else p.inCh=(p.inCh||0)+d}}
+ hh.ch=r.total;hh.chd=r.rows.map(([k,v])=>k+' '+(+v).toFixed(2)).join(' · ')+' · source: Angel One estimateCharges API';hh.official=true;
+ if(kind=='eq'){saveAcct(A);renderAcct()}else{ftsave(A);ftRender()}}
 function execModal(){let m=$('#execmodal');if(!m){m=document.createElement('div');m.id='execmodal';document.body.appendChild(m)}
  const segs=['EQ_INTRA','EQ_DEL','FUT','OPT'],pc=x=>(+(x*100).toPrecision(4))+'%';
  m.style.cssText='position:fixed;inset:0;background:#000b;z-index:70;display:grid;place-items:center';
@@ -588,11 +596,11 @@ function acctNums(a=acct()){let invested=0,value=0,priced=true,inCh=0;a.pos.forE
  const reserved=a.pending.reduce((s,o)=>s+(o.res??o.q*o.e),0),unreal=value-invested-inCh,equity=a.cash+value;return{invested,value,unreal,equity,reserved,avail:a.cash-reserved,net:equity-a.start,ret:(equity/a.start-1)*100,priced}}
 function stamp(){return new Date().toLocaleString('en-GB',{timeZone:MKT=='in'?'Asia/Kolkata':'America/New_York',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
 function fill(a,o,px,ex){const seg=o.seg||segEq(),c=charges(seg,'BUY',o.q,px);a.cash-=o.q*px+c.total;a.charges=(a.charges||0)+c.total;trackExec(a,ex,o.q);
- a.pos.push({id:Date.now()+Math.random(),sym:o.sym,q:o.q,avg:px,s:o.s,t:o.t,lot:o.lot||1,seg,buyCh:c.total,time:stamp()});
- a.hist.unshift({time:stamp(),side:'BUY',sym:o.sym,q:o.q,px,reason:(o.reason||'filled')+exTxt(ex),ch:c.total,chd:chTxt(c),pnl:null})}
+ const hid=Date.now()+Math.random();a.pos.push({id:Date.now()+Math.random(),hid,sym:o.sym,q:o.q,avg:px,s:o.s,t:o.t,lot:o.lot||1,seg,buyCh:c.total,time:stamp()});
+ a.hist.unshift({hid,time:stamp(),side:'BUY',sym:o.sym,q:o.q,px,reason:(o.reason||'filled')+exTxt(ex),ch:c.total,chd:chTxt(c),pnl:null});setTimeout(()=>officialCharges('eq',hid,o.sym,'BUY',o.q,px,seg),50)}
 function closePos(a,p,px,reason,ex){const c=charges(p.seg||segEq(),'SELL',p.q,px);a.cash+=p.q*px-c.total;a.charges=(a.charges||0)+c.total;trackExec(a,ex,p.q);
  const gross=(px-p.avg)*p.q,net=gross-(p.buyCh||0)-c.total;a.realized+=net;a.pos=a.pos.filter(x=>x.id!==p.id);
- a.hist.unshift({time:stamp(),side:'SELL',sym:p.sym,q:p.q,px,reason:reason+exTxt(ex),ch:c.total,chd:chTxt(c),pnl:net,gross});
+ const hid=Date.now()+Math.random();a.hist.unshift({hid,time:stamp(),side:'SELL',sym:p.sym,q:p.q,px,reason:reason+exTxt(ex),ch:c.total,chd:chTxt(c),pnl:net,gross});setTimeout(()=>officialCharges('eq',hid,p.sym,'SELL',p.q,px,p.seg||segEq()),50);
  toast(`${reason}: sold ${p.q} ${p.sym} @ ${f2(px)} · net P&L ${money(net)} (charges ${money((p.buyCh||0)+c.total)})`,net>=0)}
 function addPending(a,o,seg,est){a.pending.unshift({id:Date.now()+Math.random(),sym:o.sym,q:o.q,e:o.e,s:o.s,t:o.t,lot:o.lot||1,seg,res:o.q*o.e+est,time:stamp()});saveAcct(a);renderAcct(true)}
 async function placeOrder(o){const a=acct(),n=acctNums(a),open=M&&M.status.open,seg=segEq(),est=charges(seg,'BUY',o.q,o.e).total;
@@ -617,7 +625,7 @@ function renderAcct(flash){const a=acct(),n=acctNums(a);$('#acmkt').textContent=
  $('#poscount').textContent=a.pos.length?a.pos.length+' open':'';
  $('#ptab').innerHTML=a.pos.map(p=>{const l=ltpOf(p.sym),pnl=l==null?null:(l-p.avg)*p.q-(p.buyCh||0),pc=l==null?null:pnl/(p.avg*p.q)*100;return `<tr><td><b>${p.sym}</b><br><span class="mut">${p.time}</span></td><td>${p.q}</td><td>${f2(p.avg)}</td><td>${l==null?'<span class="mut">no live price</span>':f2(l)}</td><td>${money(p.q*(l??p.avg))}</td><td class="${pnl>=0?'up':'dn'}"><b>${pnl==null?'–':money(pnl)}</b></td><td class="${pc>=0?'up':'dn'}">${pc==null?'–':sg(pc)}</td><td class="dn">${f2(p.s)}</td><td class="up">${f2(p.t)}</td><td><button class="xbtn" data-close="${p.id}">${busy.has(p.id)?'SENDING…':'CLOSE'}</button></td></tr>`}).join('')||'<tr><td colspan="10" class="mut">No open positions. Place a paper order on the left.</td></tr>';
  $('#pend').innerHTML=a.pending.map(o=>`<tr><td>${o.time}</td><td><b>${o.sym}</b></td><td>${o.q}</td><td>${f2(o.e)}</td><td>${f2(ltpOf(o.sym))}</td><td>${money(o.q*o.e)}</td><td class="dn">${f2(o.s)}</td><td class="up">${f2(o.t)}</td><td><button class="xbtn" data-cancel="${o.id}">CANCEL</button></td></tr>`).join('')||'<tr><td colspan="9" class="mut">None.</td></tr>';
- $('#ohist').innerHTML=a.hist.slice(0,40).map((x,i)=>`<tr class="${flash&&!i?'new':''}"><td>${x.time}</td><td class="${x.side=='BUY'?'up':'dn'}">${x.side}</td><td>${x.sym}</td><td>${x.q}</td><td>${f2(x.px)}</td><td class="mut">${x.reason}</td><td title="${x.chd||''}" class="mut">${x.ch!=null?money(x.ch):''}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}" title="${x.gross!=null?'gross '+money(x.gross):''}">${x.pnl==null?'':money(x.pnl)}</td></tr>`).join('')||'<tr><td colspan="8" class="mut">No orders yet.</td></tr>';
+ $('#ohist').innerHTML=a.hist.slice(0,40).map((x,i)=>`<tr class="${flash&&!i?'new':''}"><td>${x.time}</td><td class="${x.side=='BUY'?'up':'dn'}">${x.side}</td><td>${x.sym}</td><td>${x.q}</td><td>${f2(x.px)}</td><td class="mut">${x.reason}</td><td title="${x.chd||''}" class="mut">${x.ch!=null?money(x.ch)+(x.official?' ✓':''):''}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}" title="${x.gross!=null?'gross '+money(x.gross):''}">${x.pnl==null?'':money(x.pnl)}</td></tr>`).join('')||'<tr><td colspan="8" class="mut">No orders yet.</td></tr>';
  $('#ptab').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const p=acct().pos.find(x=>String(x.id)==b.dataset.close);if(!p||busy.has(p.id))return;busy.add(p.id);b.textContent='SENDING…';exitPos(p.id,'closed by you').finally(()=>busy.delete(p.id))});
  $('#pend').querySelectorAll('[data-cancel]').forEach(b=>b.onclick=()=>{const a=acct();a.pending=a.pending.filter(x=>String(x.id)!=b.dataset.cancel);a.hist.unshift({time:stamp(),side:'CANCEL',sym:'',q:'',px:null,reason:'pending order cancelled',pnl:null});saveAcct(a);renderAcct(true)});
  drawEq(a)}
@@ -643,11 +651,11 @@ const ftLtp=s=>FTL[s]??null;
 function ftNums(a=fta()){let used=0,mtm=0,val=0;a.pos.forEach(p=>{const l=ftLtp(p.sym)??p.avg,g=(l-p.avg)*p.q*(p.side=='SELL'?-1:1);mtm+=g-(p.inCh||0);used+=p.block;val+=p.block+g});const reserved=a.pending.reduce((s,o)=>s+o.block,0);const eq=a.cash+val;return{used,mtm,reserved,avail:a.cash-reserved,eq,net:eq-a.start}}
 function ftBlock(sym,side,px,q){if(isFut(sym))return px*q*MARGIN;if(side=='SELL')return ((FB&&FB.spot)||px)*q*MARGIN;return px*q}
 function ftFill(a,o,px,ex){const seg=segFo(o.sym),c=charges(seg,o.side,o.q,px),block=ftBlock(o.sym,o.side,px,o.q);a.cash-=block+c.total;a.charges=(a.charges||0)+c.total;trackExec(a,ex,o.q);
- a.pos.push({id:Date.now()+Math.random(),sym:o.sym,side:o.side,q:o.q,lots:o.lots,lot:o.lot,avg:px,block,inCh:c.total,s:o.s,t:o.t,time:stamp()});
- a.hist.unshift({time:stamp(),txt:`${o.side} ${o.lots} lot${o.lots>1?'s':''} (${o.q}) ${o.sym} @ ${f2(px)}${exTxt(ex)}`,ch:c.total,chd:chTxt(c),pnl:null});toast(`${o.side} ${o.q} ${o.sym} @ ${f2(px)}${ex?' after '+ex.ms+' ms':''} · charges ${inr(c.total)}`,true)}
+ const hid=Date.now()+Math.random();a.pos.push({id:Date.now()+Math.random(),hid,sym:o.sym,side:o.side,q:o.q,lots:o.lots,lot:o.lot,avg:px,block,inCh:c.total,s:o.s,t:o.t,time:stamp()});setTimeout(()=>officialCharges('fo',hid,o.sym,o.side,o.q,px,seg),50);
+ a.hist.unshift({hid,time:stamp(),txt:`${o.side} ${o.lots} lot${o.lots>1?'s':''} (${o.q}) ${o.sym} @ ${f2(px)}${exTxt(ex)}`,ch:c.total,chd:chTxt(c),pnl:null});toast(`${o.side} ${o.q} ${o.sym} @ ${f2(px)}${ex?' after '+ex.ms+' ms':''} · charges ${inr(c.total)}`,true)}
 function ftClose(a,p,px,why,ex){const side=p.side=='BUY'?'SELL':'BUY',c=charges(segFo(p.sym),side,p.q,px),g=(px-p.avg)*p.q*(p.side=='SELL'?-1:1),net=g-(p.inCh||0)-c.total;
  a.cash+=p.block+g-c.total;a.realized+=net;a.charges=(a.charges||0)+c.total;trackExec(a,ex,p.q);a.pos=a.pos.filter(x=>x.id!==p.id);
- a.hist.unshift({time:stamp(),txt:`EXIT ${p.sym} ${p.q} @ ${f2(px)} · ${why}${exTxt(ex)}`,ch:c.total,chd:chTxt(c),pnl:net,gross:g});toast(`${why}: ${p.sym} net P&L ${inr(net)} (charges ${inr((p.inCh||0)+c.total)})`,net>=0)}
+ const hid=Date.now()+Math.random();a.hist.unshift({hid,time:stamp(),txt:`EXIT ${p.sym} ${p.q} @ ${f2(px)} · ${why}${exTxt(ex)}`,ch:c.total,chd:chTxt(c),pnl:net,gross:g});setTimeout(()=>officialCharges('fo',hid,p.sym,side,p.q,px,segFo(p.sym)),50);toast(`${why}: ${p.sym} net P&L ${inr(net)} (charges ${inr((p.inCh||0)+c.total)})`,net>=0)}
 async function ftExit(id,why){const p0=fta().pos.find(x=>x.id===id);if(!p0)return false;if(!ftMarketOpen()){toast('NSE is closed: a broker would reject a market exit now',false);return false}
  const ex=await execute({sym:p0.sym,side:p0.side=='BUY'?'SELL':'BUY',q:p0.q,type:'MKT',ref:why.includes('STOP')?p0.s:why.includes('TARGET')?p0.t:ftLtp(p0.sym)});if(!ex.ok){toast('Exit failed: '+ex.why,false);return false}
  const a=fta(),p=a.pos.find(x=>x.id===id);if(!p)return false;ftClose(a,p,ex.px,why,ex);ftsave(a);ftRender();return true}
@@ -685,7 +693,7 @@ function ftRender(){const a=fta(),n=ftNums(a);if(document.activeElement!==$('#ft
  $('#fttiles').innerHTML=t.map(([l,v,sgn,hl])=>`<div class="tile${hl?' hl':''}"><div class="l">${l}</div><div class="v ${sgn>0?'up':sgn<0?'dn':''}">${v}</div></div>`).join('');
  $('#ftpos').innerHTML=a.pos.map(p=>{const l=ftLtp(p.sym),pnl=l==null?null:(l-p.avg)*p.q*(p.side=='SELL'?-1:1)-(p.inCh||0);return `<tr><td><b class="${p.side=='BUY'?'up':'dn'}">${p.side}</b> ${p.sym}<br><span class="mut">${p.lots} lot · SL ${p.s?f2(p.s):'–'} · TG ${p.t?f2(p.t):'–'}</span></td><td>${p.q}</td><td>${f2(p.avg)}</td><td>${f2(l)}</td><td class="${pnl>=0?'up':'dn'}"><b>${pnl==null?'–':inr(pnl)}</b></td><td><button class="xbtn" data-x="${p.id}">${busy.has(p.id)?'SENDING…':'EXIT'}</button></td></tr>`}).join('')||'<tr><td class="mut">No positions. Click a price in the chain, then BUY or SELL.</td></tr>';
  $('#ftpend').innerHTML=a.pending.map(o=>`<tr><td>${o.side} ${o.q} ${o.sym} @ ${f2(o.lim)}</td><td>LTP ${f2(ftLtp(o.sym))}</td><td><button class="xbtn" data-c="${o.id}">CANCEL</button></td></tr>`).join('')||'<tr><td class="mut">None.</td></tr>';
- $('#fthist').innerHTML=a.hist.slice(0,30).map(x=>`<tr><td class="mut" style="white-space:nowrap">${x.time}</td><td>${x.txt}${x.ch!=null?`<br><span class="mut">charges ${inr(x.ch)}: ${x.chd||''}</span>`:''}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}" title="${x.gross!=null?'gross '+inr(x.gross):''}">${x.pnl==null?'':inr(x.pnl)}</td></tr>`).join('')||'<tr><td class="mut">No trades yet.</td></tr>';
+ $('#fthist').innerHTML=a.hist.slice(0,30).map(x=>`<tr><td class="mut" style="white-space:nowrap">${x.time}</td><td>${x.txt}${x.ch!=null?`<br><span class="mut">charges ${inr(x.ch)}${x.official?' ✓ Angel One':' (formula)'}: ${x.chd||''}</span>`:''}</td><td class="${x.pnl==null?'':x.pnl>=0?'up':'dn'}" title="${x.gross!=null?'gross '+inr(x.gross):''}">${x.pnl==null?'':inr(x.pnl)}</td></tr>`).join('')||'<tr><td class="mut">No trades yet.</td></tr>';
  $('#ftpos').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const p=fta().pos.find(x=>String(x.id)==b.dataset.x);if(!p||busy.has(p.id))return;busy.add(p.id);b.textContent='SENDING…';ftExit(p.id,'exited by you').finally(()=>busy.delete(p.id))});
  $('#ftpend').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const a=fta(),o=a.pending.find(x=>String(x.id)==b.dataset.c);if(!o)return;a.pending=a.pending.filter(x=>x!==o);a.cash+=o.block;a.hist.unshift({time:stamp(),txt:'cancelled '+o.sym,pnl:null});ftsave(a);ftRender()});
  // ticket
@@ -767,12 +775,21 @@ function scClassify(r){const pre=$('#scpre').value,mv=+$('#scmove').value||0,nea
 async function scPoll(){if(scBusy)return;if(!$('#scan').classList.contains('on')&&!scAuto)return;scBusy=true;try{SC=await api('/api/scan');scEval();const b=$('#scbeat');b.classList.remove('beat');void b.offsetWidth;b.classList.add('beat')}catch(e){$('#scinfo').textContent=e.message}finally{scBusy=false}}
 function scEval(){if(!SC)return;const uni=$('#scuni').value,minT=(+$('#scturn').value||0)*1e7;
  scSignals=SC.rows.filter(r=>(uni=='all'||(uni=='idx')==r.index)&&(r.index||(r.turnover||0)>=minT)).map(r=>({r,s:scClassify(r)})).filter(x=>x.s).sort((a,b)=>Math.abs(b.r.pct)-Math.abs(a.r.pct));
- $('#scinfo').textContent=`${scSignals.length} signals · ${SC.rows.length} scanned · ${SC.src=='angel'?'Angel One live futures':'Yahoo (no OI)'} · ${new Date(SC.t*1000).toLocaleTimeString('en-GB')}`;
+ const why=scSignals.length?'':scFunnel(uni,minT);
+ $('#scinfo').textContent=`${scSignals.length} signals · ${SC.rows.length} scanned · ${SC.src=='angel'?'Angel One live futures · OI vs yesterday '+(SC.oi_ready>=SC.rows.length-5?'ready':'loading '+SC.oi_ready+'/'+SC.rows.length):'Yahoo (no OI)'} · ${new Date(SC.t*1000).toLocaleTimeString('en-GB')}`;
  $('#hmsrc').textContent=SC.src=='angel'?'ANGEL ONE LIVE (futures)':'YAHOO (spot, delayed)';
- $('#sctab').innerHTML=scSignals.map(({r,s})=>`<tr><td><b>${r.name}</b>${r.index?' <span class="mut">idx</span>':''}</td><td><span class="sig ${s.side=='LONG'?'up':'dn'}">${s.side} · ${s.label}</span></td><td>${f2(r.last)}</td><td class="${r.pct>=0?'up':'dn'}">${sg(r.pct)}</td><td class="mut">${s.side=='LONG'?s.fromH.toFixed(2)+'% < H':s.fromL.toFixed(2)+'% > L'}</td><td class="${(r.oi_chg||0)>=0?'up':'dn'}">${r.oi_chg==null?'–':sg(r.oi_chg)}</td><td>${r.turnover?'₹'+(r.turnover/1e7).toFixed(0)+' Cr':'–'}</td><td><button class="xbtn" style="border-color:var(--g);color:var(--g)" data-n="${r.name}" data-s="${s.side}">TRADE</button> <button class="xbtn" style="border-color:var(--m);color:var(--m)" data-o="${r.name}">OPEN</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">No stock matches the rules right now. Loosen MIN MOVE / NEAR HIGH-LOW, or try another strategy.</td></tr>';
+ $('#sctab').innerHTML=scSignals.map(({r,s})=>`<tr><td><b>${r.name}</b>${r.index?' <span class="mut">idx</span>':''}</td><td><span class="sig ${s.side=='LONG'?'up':'dn'}">${s.side} · ${s.label}</span></td><td>${f2(r.last)}</td><td class="${r.pct>=0?'up':'dn'}">${sg(r.pct)}</td><td class="mut">${s.side=='LONG'?s.fromH.toFixed(2)+'% < H':s.fromL.toFixed(2)+'% > L'}</td><td class="${(r.oi_chg||0)>=0?'up':'dn'}">${r.oi_chg==null?'–':sg(r.oi_chg)}</td><td>${r.turnover?'₹'+(r.turnover/1e7).toFixed(0)+' Cr':'–'}</td><td><button class="xbtn" style="border-color:var(--g);color:var(--g)" data-n="${r.name}" data-s="${s.side}">TRADE</button> <button class="xbtn" style="border-color:var(--m);color:var(--m)" data-o="${r.name}">OPEN</button></td></tr>`).join('')||`<tr><td colspan="8" class="mut" style="line-height:1.7">No stock matches the rules right now.<br>${why}</td></tr>`;
  $('#sctab').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const x=scSignals.find(z=>z.r.name==b.dataset.n);if(x)scTrade(x,true)});
  $('#sctab').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>scOpen(b.dataset.o));
  if(scAuto)scAutoRun();else scState('mut','off · signals are shown but nothing is traded. Switch AUTO-TRADE on.')}
+function scFunnel(uni,minT){const pre=$('#scpre').value,mv=+$('#scmove').value||0,near=+$('#scnear').value||0,oiMin=+$('#scoi').value||0;
+ const base=SC.rows.filter(r=>uni=='all'||(uni=='idx')==r.index),liq=base.filter(r=>r.index||(r.turnover||0)>=minT),moved=liq.filter(r=>Math.abs(r.pct||0)>=mv);
+ const nearL=moved.filter(r=>{const fh=r.high?(r.high-r.last)/r.last*100:99,fl=r.low?(r.last-r.low)/r.last*100:99;return r.pct>0?fh<=near:fl<=near});
+ const ois=SC.rows.map(r=>r.oi_chg).filter(x=>x!=null).sort((a,b)=>a-b);
+ return `Funnel: ${base.length} in universe → <b>${liq.length}</b> with turnover ≥ ₹${(minT/1e7).toFixed(0)} Cr → <b>${moved.length}</b> moved ≥ ${mv}% → <b>${nearL.length}</b> within ${near}% of the day high/low`+
+  (['mom','bull','bear'].includes(pre)?` → OI change ≥ ${oiMin}%`:` → ${$('#scpre').selectedOptions[0].text} with OI change ≥ ${Math.max(oiMin,.01)}%`)+
+  (ois.length?` (today's futures OI change ranges ${ois[0].toFixed(1)}% to +${ois.at(-1).toFixed(1)}%)`:SC.src=='angel'?' (OI vs yesterday still loading)':' (no OI on Yahoo)')+
+  `.<br>Loosen the rule where the count drops to 0. Stocks that ran up early often pull back from the day high later, so “near high/low” empties out as the day goes on.`}
 function scOpen(name){$('#ftname').value=name;ftSel=null;$('#ftexp').dataset.for='';document.querySelector('#nav [data-t=ft]').click()}
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
 function scTradedToday(){return JSON.parse(localStorage.getItem('dt_sc_done_'+today())||'[]')}

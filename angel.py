@@ -144,6 +144,7 @@ class Angel:
         self.indices = {}      # yahoo index symbol -> quote
         self.all_at = None
         self.oi_base = {}      # (date, underlying) -> first OI seen today, for OI change
+        self.prev_oi = {}      # near-month future token -> OI at the previous close (getOIData)
         self._thread = None
 
     # -- config / login
@@ -361,6 +362,64 @@ class Angel:
                 "buy": [[x.get("price"), x.get("quantity"), x.get("orders")] for x in d.get("buy") or [] if x.get("price")],
                 "sell": [[x.get("price"), x.get("quantity"), x.get("orders")] for x in d.get("sell") or [] if x.get("price")],
                 "tbq": r.get("totBuyQuan"), "tsq": r.get("totSellQuan"), "t": time.time()}
+
+    # -- previous-day open interest (the stream's OI field is not OI change vs yesterday)
+    def load_prev_oi(self, stop=lambda: False):
+        """Fill self.prev_oi {token: OI at yesterday's close} for every near-month future, once a day.
+        Uses getOIData (ONE_DAY), paced by the REST budget, saved to cache/prev_oi_<date>.json."""
+        self.master.load()
+        day = now_ist().date().isoformat()
+        path = os.path.join(CACHE, "prev_oi_%s.json" % day)
+        if getattr(self, "prev_oi_day", None) != day:
+            self.prev_oi, self.prev_oi_day = {}, day
+            try:
+                with open(path, encoding="utf-8") as f:
+                    self.prev_oi = json.load(f)
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+        todo = [u["futs"][0][1] for u in self.master.fno.values() if u["futs"] and u["futs"][0][1] not in self.prev_oi]
+        frm = (now_ist() - datetime.timedelta(days=10)).strftime("%Y-%m-%d 09:15")
+        to = now_ist().strftime("%Y-%m-%d %H:%M")
+        for i, t in enumerate(todo):
+            if stop():
+                break
+            while len([x for x in self.calls if time.time() - x < 60]) >= int(self.cfg.get("max_calls_per_min") or self.budget) - 15:
+                time.sleep(2)  # leave room for other REST calls
+            try:
+                rows = self.call("/rest/secure/angelbroking/historical/v1/getOIData",
+                                 {"exchange": "NFO", "symboltoken": t, "interval": "ONE_DAY", "fromdate": frm, "todate": to}) or []
+            except AngelError:
+                continue
+            prev = [r for r in rows if str(r.get("time", ""))[:10] < day and r.get("oi")]
+            self.prev_oi[t] = prev[-1]["oi"] if prev else 0
+            if i % 20 == 19 or i == len(todo) - 1:
+                os.makedirs(CACHE, exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(self.prev_oi, f)
+
+    def estimate_charges(self, sym, side, qty, price, product):
+        """Angel One's own charges for one order (estimateCharges). -> {total, rows:[[name, amount]]}"""
+        self.master.load()
+        if sym in self.master.nfo_sym:
+            exch, tok = "NFO", self.master.nfo_sym[sym]
+        else:
+            exch, tok = "NSE", self.master.eq.get(sym)
+        if not tok:
+            raise AngelError("unknown symbol " + sym)
+        d = self.call("/rest/secure/angelbroking/brokerage/v1/estimateCharges",
+                      {"orders": [{"product_type": product, "transaction_type": side, "quantity": str(int(qty)),
+                                   "price": "%.2f" % price, "exchange": exch, "symbol_name": sym, "token": tok}]})
+        c = (d.get("charges") or [d.get("summary")])[0]
+        rows = []
+
+        def walk(items):
+            for it in items or []:
+                if it.get("breakup"):
+                    walk(it["breakup"])
+                elif it.get("amount"):
+                    rows.append([it["name"].replace("Angel One ", "").replace("Security Transaction Tax", "STT"), round(float(it["amount"]), 4)])
+        walk(c.get("breakup"))
+        return {"total": round(float(c["total_charges"]), 4), "rows": rows, "trade_value": c.get("trade_value")}
 
     # -- F&O
     def underlyings(self):

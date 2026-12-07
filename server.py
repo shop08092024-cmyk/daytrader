@@ -527,6 +527,9 @@ def fno_board(name, expiry, width):
             "dte": round(years_to(expiry) * 365, 2)}
 
 
+_oi_thread = None
+
+
 def build_scan():
     """Every F&O underlying: price, % move, day range, volume, and (with Angel One) futures OI change."""
     ANGEL.master.load()
@@ -544,8 +547,10 @@ def build_scan():
         for n, t in near.items():
             d = STREAM.get("NFO", t)
             if d and d.get("ltp") and d.get("close"):
+                prev = ANGEL.prev_oi.get(t) if hasattr(ANGEL, "prev_oi") else None
+                oi = d.get("oi")
                 rows[n].update(last=d["ltp"], pct=spct(d), high=d.get("high"), low=d.get("low"), open=d.get("open"),
-                               vol=d.get("vol") or 0, oi=d.get("oi"), oi_chg=round(d.get("oi_chg") or 0, 2),
+                               vol=d.get("vol") or 0, oi=oi, oi_chg=round((oi / prev - 1) * 100, 2) if oi and prev else None,
                                turnover=d["ltp"] * (d.get("vol") or 0), fut=True)
                 got += 1
         src = "angel" if got > len(near) * 0.6 else "yahoo"
@@ -560,7 +565,12 @@ def build_scan():
                 rows[n].update(last=last, pct=round((last / prev - 1) * 100, 2), high=mt.get("regularMarketDayHigh"),
                                low=mt.get("regularMarketDayLow"), vol=vol, turnover=last * vol, oi=None, oi_chg=None)
     out = [r for r in rows.values() if r.get("last")]
-    return {"src": src, "t": time.time(), "rows": out, "open": market_status("in", time.time())["open"]}
+    if src == "angel":
+        global _oi_thread
+        if not _oi_thread or not _oi_thread.is_alive():
+            _oi_thread = threading.Thread(target=ANGEL.load_prev_oi, daemon=True)
+            _oi_thread.start()
+    return {"oi_ready": sum(1 for r in out if r.get("oi_chg") is not None), "src": src, "t": time.time(), "rows": out, "open": market_status("in", time.time())["open"]}
 
 
 def build_book(m, syms):
@@ -846,6 +856,17 @@ class H(SimpleHTTPRequestHandler):
             if u.path == "/api/book":
                 syms = tuple(sorted({x.strip().upper() for x in q.get("s", [""])[0].split(",") if x.strip()}))[:20]
                 return self.send_json(cached("book:%s:%s" % (m, ",".join(syms)), 0.25, lambda: build_book(m, syms)))
+            if u.path == "/api/charges":
+                if ON_VERCEL or ANGEL.read_cfg():
+                    return self.send_json({"error": "Angel One charges API needs the local version with angel_config.json"}, 409)
+                sym = q.get("sym", [""])[0].strip().upper()
+                side = "SELL" if q.get("side", ["BUY"])[0].upper() == "SELL" else "BUY"
+                qty, px = int(float(q.get("q", ["0"])[0])), float(q.get("px", ["0"])[0])
+                prod = q.get("product", ["INTRADAY"])[0].upper()
+                if prod not in ("INTRADAY", "DELIVERY", "CARRYFORWARD", "MARGIN"):
+                    prod = "INTRADAY"
+                key = "chg:%s:%s:%d:%.2f:%s" % (sym, side, qty, px, prod)
+                return self.send_json(cached(key, 300, lambda: ANGEL.estimate_charges(sym, side, qty, px, prod)))
             if u.path == "/api/scan":
                 return self.send_json(cached("scan", 2 if STREAM.live() else 5, build_scan))
             if u.path == "/api/fnop/depth":
