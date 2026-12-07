@@ -131,7 +131,10 @@ class Angel:
     def __init__(self):
         self.master = Master()
         self.jwt = None
+        self.feed = None
         self.login_at = 0
+        self.calls = []        # REST call times, for the per-minute budget
+        self.budget = 90       # REST calls per minute (live prices come from the WebSocket stream)
         self.error = None
         self.lock = threading.Lock()
         self.rl = threading.Lock()
@@ -140,6 +143,7 @@ class Angel:
         self.all = {}          # every NSE stock: name -> quote
         self.indices = {}      # yahoo index symbol -> quote
         self.all_at = None
+        self.oi_base = {}      # (date, underlying) -> first OI seen today, for OI change
         self._thread = None
 
     # -- config / login
@@ -156,7 +160,9 @@ class Angel:
 
     def status(self):
         missing = self.read_cfg()
-        return {"configured": not missing, "missing": missing, "connected": bool(self.jwt),
+        st = getattr(self, "stream", None)
+        return {"stream": st.status if st else None, "stream_ticks": st.ticks if st else 0, "stream_error": st.error if st else None,
+                "rest_calls_last_min": len([t for t in self.calls if time.time() - t < 60]),"configured": not missing, "missing": missing, "connected": bool(self.jwt),
                 "error": self.error, "client": (self.cfg.get("client_code") or "")[:2] + "***" if not missing else None,
                 "all_stocks": len(self.all), "all_at": self.all_at, "master": self.master.ready,
                 "fno_underlyings": len(self.master.fno) if self.master.ready else 0}
@@ -171,6 +177,11 @@ class Angel:
 
     def _http(self, path, body, auth=True):
         with self.rl:  # stay well under SmartAPI rate limits
+            now = time.time()
+            self.calls = [t for t in self.calls if now - t < 60]
+            if auth and len(self.calls) >= int(self.cfg.get("max_calls_per_min") or self.budget):
+                raise AngelError("REST budget reached (%d calls/min); using the stream / cached data" % len(self.calls))
+            self.calls.append(now)
             wait = 0.34 - (time.time() - self.last_call)
             if wait > 0:
                 time.sleep(wait)
@@ -181,6 +192,9 @@ class Angel:
                 txt = r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             txt = e.read().decode("utf-8", "replace")
+            if "rate" in txt.lower():  # "Access denied because of exceeding access rate": back off and let call() retry
+                time.sleep(1.0)
+                return {"status": False, "message": "exceeding access rate"}
             if not txt.strip().startswith("{"):
                 raise AngelError("SmartAPI HTTP %d: %s" % (e.code, txt[:200]))
         try:
@@ -201,6 +215,7 @@ class Angel:
             raise AngelError(self.error)
         tok = d["data"]["jwtToken"]
         self.jwt = tok[7:] if tok.startswith("Bearer ") else tok
+        self.feed = d["data"].get("feedToken")
         self.login_at = time.time()
         self.error = None
         return True
@@ -282,11 +297,13 @@ class Angel:
         def loop():
             while True:
                 try:
+                    ok = True
                     if not self.read_cfg():
                         self.refresh_all()
+                        self.error = None
                 except Exception as e:  # noqa
-                    self.error = str(e)
-                time.sleep(60 if is_open() else 1800)
+                    self.error, ok = str(e), False
+                time.sleep((300 if ok else 90) if is_open() else 1800)
         self._thread = threading.Thread(target=loop, daemon=True)
         self._thread.start()
 
@@ -295,7 +312,6 @@ class Angel:
 
     def _safe_refresh(self):
         try:
-            self.jwt = None
             self.refresh_all()
         except Exception as e:  # noqa
             self.error = str(e)
@@ -330,6 +346,22 @@ class Angel:
                 out[k] = [r["ltp"], round(pct or 0, 2)]
         return out
 
+    def depth(self, sym):
+        """Best 5 bids/asks + LTP + volume of one NFO contract (for the Bookmap)."""
+        self.master.load()
+        t = self.master.nfo_sym.get(sym)
+        if not t:
+            raise AngelError("unknown contract " + sym)
+        q = self.quote({"NFO": [t]}, mode="FULL")
+        if not q:
+            raise AngelError("no quote for " + sym)
+        r = q[0]
+        d = r.get("depth") or {}
+        return {"sym": sym, "ltp": r.get("ltp"), "vol": r.get("tradeVolume") or 0, "oi": r.get("opnInterest"),
+                "buy": [[x.get("price"), x.get("quantity"), x.get("orders")] for x in d.get("buy") or [] if x.get("price")],
+                "sell": [[x.get("price"), x.get("quantity"), x.get("orders")] for x in d.get("sell") or [] if x.get("price")],
+                "tbq": r.get("totBuyQuan"), "tsq": r.get("totSellQuan"), "t": time.time()}
+
     # -- F&O
     def underlyings(self):
         self.master.load()
@@ -357,8 +389,11 @@ class Angel:
             n = near.get(str(r.get("symbolToken")))
             if not n or not r.get("ltp"):
                 continue
+            oi = r.get("opnInterest") or 0
+            base = self.oi_base.setdefault((now_ist().date().isoformat(), n[0]), oi)
             out.append({"name": n[0], "expiry": n[1], "lot": n[2], "last": r["ltp"], "pct": round(r.get("percentChange") or 0, 2),
-                        "oi": r.get("opnInterest") or 0, "vol": r.get("tradeVolume") or 0})
+                        "oi": oi, "oi_chg": round((oi / base - 1) * 100, 2) if base else 0, "vol": r.get("tradeVolume") or 0,
+                        "open": r.get("open"), "high": r.get("high"), "low": r.get("low"), "close": r.get("close")})
         return out
 
     def chain(self, name, expiry=None, width=15):

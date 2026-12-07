@@ -56,7 +56,25 @@ scan = load("dt_scan", "trader-scanner/scan.py")
 news = load("dt_news", "trader-news/news.py")
 sys.path.insert(0, HERE)
 import angel  # noqa: E402
+import stream  # noqa: E402
 ANGEL = angel.Angel()
+
+
+def _stream_creds():
+    if ON_VERCEL or ANGEL.read_cfg():
+        return None
+    try:
+        ANGEL.ensure()
+    except Exception:  # noqa
+        return None
+    if not (ANGEL.jwt and ANGEL.feed):
+        return None
+    return {"jwt": "Bearer " + ANGEL.jwt, "api_key": ANGEL.cfg["api_key"], "client_code": ANGEL.cfg["client_code"],
+            "feed_token": ANGEL.feed}
+
+
+STREAM = stream.Stream(_stream_creds)
+ANGEL.stream = STREAM
 tm = load("dt_tm", "trader-timemachine/timemachine.py")
 
 # ------------------------------------------------------------ universe (real tickers)
@@ -314,13 +332,26 @@ def build_ticks(m, extra):
     cfg = MK[m]
     names = [x for x in cfg["all"] if x not in ("^NSEI", "^GSPC")] + ["^NSEI", "^GSPC"]
     out, src = {}, "yahoo"
-    if m == "in" and ANGEL.all and not ON_VERCEL:
-        try:
-            got = ANGEL.ticks([disp(x) if not x.startswith("^") else x for x in names if x != "^GSPC"], extra)
-            out.update({("^NSEI" if k == "^NSEI" else k): v for k, v in got.items()})
+    if m == "in" and angel_live():
+        ANGEL.master.load()
+        want = []
+        for x in [x for x in names if x != "^GSPC"] + list(extra):
+            key = x if x.startswith("^") else disp(x)
+            if x.startswith("^"):
+                t, ex = angel.INDEX_TOKENS.get(x), "NSE"
+            elif key in ANGEL.master.nfo_sym:
+                t, ex = ANGEL.master.nfo_sym[key], "NFO"
+            else:
+                t, ex = ANGEL.master.eq.get(key), "NSE"
+            if t:
+                want.append((key, ex, t))
+        STREAM.subscribe([(ex, t) for _, ex, t in want], stream.QUOTE)
+        for key, ex, t in want:
+            d = STREAM.get(ex, t)
+            if d and d.get("ltp"):
+                out[key] = [d["ltp"], spct(d) or 0]
+        if out:
             src = "angel"
-        except Exception:  # noqa
-            out = {}
     ysyms = [x for x in names if (disp(x) if not x.startswith("^") else x) not in out]
     xmap = {}
     for e in extra:
@@ -382,7 +413,21 @@ def tick_round(x, step=0.05):
 
 
 def angel_live():
-    return not ON_VERCEL and bool(ANGEL.jwt) and not ANGEL.read_cfg()
+    """Angel One's WebSocket stream is connected (local version with angel_config.json)."""
+    if ON_VERCEL or ANGEL.read_cfg():
+        return False
+    STREAM.start()
+    return STREAM.live()
+
+
+def sq(ex, token, mode=stream.QUOTE):
+    """Latest streamed packet for a token (subscribing on first use)."""
+    STREAM.subscribe([(ex, token)], mode)
+    return STREAM.get(ex, token)
+
+
+def spct(d):
+    return round((d["ltp"] / d["close"] - 1) * 100, 2) if d and d.get("close") else None
 
 
 def stock_vol(name):
@@ -435,12 +480,13 @@ def fno_ltps(syms):
     ANGEL.master.load()
     syms = [x for x in syms if x in ANGEL.master.nfo_meta]
     if angel_live() and syms:
-        try:
-            q = ANGEL.quote({"NFO": [ANGEL.master.nfo_sym[x] for x in syms]}, mode="LTP")
-            byt = {ANGEL.master.nfo_sym[x]: x for x in syms}
-            return {byt[str(r["symbolToken"])]: r["ltp"] for r in q if str(r.get("symbolToken")) in byt and r.get("ltp")}, "angel"
-        except Exception:  # noqa
-            pass
+        STREAM.subscribe([("NFO", ANGEL.master.nfo_sym[x]) for x in syms], stream.QUOTE)
+        out = {}
+        for x in syms:
+            d = STREAM.get("NFO", ANGEL.master.nfo_sym[x])
+            if d and d.get("ltp"):
+                out[x] = d["ltp"]
+        return out, "angel"   # a contract with no tick yet stays empty: never a model price under a LIVE label
     return model_ltps(syms)[0], "model"
 
 
@@ -456,13 +502,10 @@ def fno_board(name, expiry, width):
     sp = spots([name])
     spot = (sp.get(name) or [None, None])
     if live:
-        try:
-            t = ANGEL.spot_token(name)
-            q = ANGEL.quote({"NSE": [t]}, mode="LTP") if t else []
-            if q and q[0].get("ltp"):
-                spot = [q[0]["ltp"], spot[1]]
-        except Exception:  # noqa
-            pass
+        t = ANGEL.spot_token(name)
+        d = sq("NSE", t) if t else None
+        if d and d.get("ltp"):
+            spot = [d["ltp"], spct(d) if spct(d) is not None else spot[1]]
     strikes = sorted({r[0] for r in rows})
     ref = spot[0] or strikes[len(strikes) // 2]
     atm = min(strikes, key=lambda k: abs(k - ref))
@@ -482,6 +525,42 @@ def fno_board(name, expiry, width):
             "fut": {"sym": fut, "ltp": prices.get(fut), "expiry": u["futs"][0][0]} if fut else None,
             "atm": atm, "rows": [by[k] for k in keep if k in by], "t": time.time(),
             "dte": round(years_to(expiry) * 365, 2)}
+
+
+def build_scan():
+    """Every F&O underlying: price, % move, day range, volume, and (with Angel One) futures OI change."""
+    ANGEL.master.load()
+    unders = [u for u in ANGEL.underlyings()]
+    rows = {u["name"]: {"name": u["name"], "index": u["index"], "lot": u["lot"]} for u in unders}
+    src = "yahoo"
+    if angel_live():
+        near = {}
+        for n in rows:
+            u = ANGEL.master.fno.get(n)
+            if u and u["futs"]:
+                near[n] = u["futs"][0][1]
+        STREAM.subscribe([("NFO", t) for t in near.values()], stream.SNAP)
+        got = 0
+        for n, t in near.items():
+            d = STREAM.get("NFO", t)
+            if d and d.get("ltp") and d.get("close"):
+                rows[n].update(last=d["ltp"], pct=spct(d), high=d.get("high"), low=d.get("low"), open=d.get("open"),
+                               vol=d.get("vol") or 0, oi=d.get("oi"), oi_chg=round(d.get("oi_chg") or 0, 2),
+                               turnover=d["ltp"] * (d.get("vol") or 0), fut=True)
+                got += 1
+        src = "angel" if got > len(near) * 0.6 else "yahoo"
+    if src == "yahoo":
+        ys = {yspot(n): n for n in rows}
+        for sym, s_ in spark(list(ys), "1d", "1d", "in").items():
+            mt = s_["meta"]
+            n = ys.get(sym)
+            last, prev = mt.get("regularMarketPrice"), mt.get("chartPreviousClose") or mt.get("previousClose")
+            if n and last and prev:
+                vol = mt.get("regularMarketVolume") or 0
+                rows[n].update(last=last, pct=round((last / prev - 1) * 100, 2), high=mt.get("regularMarketDayHigh"),
+                               low=mt.get("regularMarketDayLow"), vol=vol, turnover=last * vol, oi=None, oi_chg=None)
+    out = [r for r in rows.values() if r.get("last")]
+    return {"src": src, "t": time.time(), "rows": out, "open": market_status("in", time.time())["open"]}
 
 
 def floor_cent(x):
@@ -729,19 +808,34 @@ class H(SimpleHTTPRequestHandler):
             m = "in" if q.get("m", ["us"])[0] == "in" else "us"
             if u.path == "/api/market":
                 return self.send_json(cached("market:" + m, 20, lambda: build_market(m)))
+            if u.path == "/api/scan":
+                return self.send_json(cached("scan", 2 if STREAM.live() else 5, build_scan))
+            if u.path == "/api/fnop/depth":
+                if not angel_live():
+                    return self.send_json({"error": "Bookmap needs Angel One's live order book (local version, connected)."}, 409)
+                sym = q.get("sym", [""])[0].strip().upper()
+                ANGEL.master.load()
+                t = ANGEL.master.nfo_sym.get(sym)
+                if not t:
+                    return self.send_json({"error": "unknown contract " + sym}, 404)
+                d = sq("NFO", t, stream.SNAP)
+                if not d or "buy" not in d:
+                    return self.send_json({"sym": sym, "waiting": True})
+                return self.send_json({"sym": sym, "ltp": d["ltp"], "vol": d.get("vol"), "oi": d.get("oi"), "buy": d["buy"],
+                                       "sell": d["sell"], "tbq": d.get("tbq"), "tsq": d.get("tsq"), "ts": d.get("ts"), "t": time.time()})
             if u.path == "/api/fnop/underlyings":
                 return self.send_json(cached("fnop:u", 3600, ANGEL.underlyings))
             if u.path == "/api/fnop/board":
                 name = q.get("name", ["NIFTY"])[0].upper().strip()
                 exp = q.get("expiry", [""])[0]
                 width = max(3, min(15, int(q.get("width", ["8"])[0])))
-                return self.send_json(cached("fnop:b:%s:%s:%d" % (name, exp, width), 1, lambda: fno_board(name, exp, width)))
+                return self.send_json(cached("fnop:b:%s:%s:%d" % (name, exp, width), 0.3 if STREAM.live() else 1, lambda: fno_board(name, exp, width)))
             if u.path == "/api/fnop/ltp":
                 syms = tuple(sorted({x.strip().upper() for x in q.get("s", [""])[0].split(",") if x.strip()}))[:40]
                 def _l():
                     p, src = fno_ltps(list(syms))
                     return {"p": p, "src": src, "t": time.time()}
-                return self.send_json(cached("fnop:l:" + ",".join(syms), 1, _l))
+                return self.send_json(cached("fnop:l:" + ",".join(syms), 0.3 if STREAM.live() else 1, _l))
             if u.path == "/api/ticks":
                 extra = tuple(sorted({x.strip().upper() for x in q.get("x", [""])[0].split(",") if x.strip()}))[:40]
                 return self.send_json(cached("ticks:%s:%s" % (m, ",".join(extra)), 1, lambda: build_ticks(m, extra)))
@@ -789,6 +883,7 @@ class H(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     print("plugin:", ROOT)
     ANGEL.start(lambda: market_status("in", time.time())["open"])
+    STREAM.start()
     print("Angel One:", "configured" if not ANGEL.read_cfg() else "not configured (fill angel_config.json)")
     print("Day Trader Terminal on http://127.0.0.1:%d  (Ctrl+C to stop)" % PORT)
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
