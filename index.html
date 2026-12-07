@@ -120,7 +120,11 @@ input:focus{outline:0;border-color:var(--g)}
 #fttiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 10px}
 #fttiles .tile .v{font-size:16px}
 /* orders */
-#ord{grid-template-columns:360px 1fr!important}
+#ord{grid-template-columns:360px 1fr}
+.gut{cursor:col-resize;position:relative;min-width:10px}.gut:before{content:"";position:absolute;left:3px;right:3px;top:35%;bottom:35%;border-radius:4px;background:#1f3039;transition:background .2s,box-shadow .2s}
+.gut:after{content:"⋮";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#5d7a70;font-size:12px;pointer-events:none}
+.gut:hover:before,body.dragging .gut.on:before{background:var(--g);box-shadow:0 0 12px var(--g)}body.dragging{cursor:col-resize!important;user-select:none}
+#ft .tbl td{white-space:normal;word-break:break-word}
 #acctcard{display:flex;flex-direction:column;overflow:auto}
 #tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:0 10px}
 .tile{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#070c10;position:relative;overflow:hidden}
@@ -229,16 +233,16 @@ tr.new{animation:flash 1.5s}@keyframes flash{from{background:#22e58b33}}
    <div style="display:flex;align-items:baseline;gap:12px;padding:10px 12px 0"><div class="seg" id="ftview"><button data-v="chart" class="on">CHART</button><button data-v="book">BOOKMAP</button></div><b id="ftsym" style="font-size:13px">select a contract</b><span id="ftbig">–</span><span id="ftchg" class="mut"></span><span class="mut" id="ftclock" style="margin-left:auto"></span></div>
    <canvas id="ftc" style="flex:1;min-height:0"></canvas>
   </div>
-  <div class="card" style="padding:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end">
+  <div class="card" style="padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end">
    <label class="lbl">SIDE<div class="seg" id="ftside"><button data-v="BUY" class="on">BUY</button><button data-v="SELL">SELL</button></div></label>
    <label class="lbl">LOTS<div class="stepper"><button id="ftm">−</button><input id="ftlots" type="number" value="1" min="1" style="width:60px;text-align:center"><button id="ftp">+</button></div></label>
    <label class="lbl">ORDER<div class="seg" id="fttype"><button data-v="MKT" class="on">MARKET</button><button data-v="LMT">LIMIT</button></div></label>
    <label class="lbl">LIMIT PRICE<input id="ftlim" type="number" step="0.05" disabled></label>
    <label class="lbl">STOP-LOSS (price)<input id="ftsl" type="number" step="0.05" placeholder="optional"></label>
    <label class="lbl">TARGET (price)<input id="fttg" type="number" step="0.05" placeholder="optional"></label>
-   <div class="lbl" style="grid-column:span 2" id="ftcost">–</div>
-   <button class="btn" id="ftgo" style="grid-column:span 4;padding:12px;font-size:14px">BUY</button>
-   <div class="mut" style="grid-column:span 4;font-size:10px" id="ftnote"></div>
+   <div class="lbl" style="grid-column:1/-1" id="ftcost">–</div>
+   <button class="btn" id="ftgo" style="grid-column:1/-1;padding:12px;font-size:14px">BUY</button>
+   <div class="mut" style="grid-column:1/-1;font-size:10px" id="ftnote"></div>
   </div>
  </div>
  <div class="col">
@@ -866,6 +870,17 @@ async function tick(){if(tickBusy||!M)return;tickBusy=true;try{const a=acct(),x=
  if($('#ord').classList.contains('on'))renderAcct();const b=$('#pbeat');b.classList.remove('beat');void b.offsetWidth;b.classList.add('beat');
 }catch(e){}finally{tickBusy=false}}
 setInterval(tick,1000);
+// ---- draggable panel edges: drag the ⋮ handle between columns; double-click it to reset
+function splitter(id,key,def){const c=$('#'+id);if(!c||c.dataset.split)return;c.dataset.split=1;const kids=[...c.children],n=kids.length;
+ for(let i=1;i<n;i++){const g=document.createElement('div');g.className='gut';g.dataset.i=i-1;g.title='drag to resize · double-click to reset';kids[i].before(g)}
+ let w=JSON.parse(localStorage.getItem('dt_split_'+key)||'null')||def.slice();
+ const apply=()=>{c.style.columnGap='0px';c.style.gridTemplateColumns=n==3?`${w[0]}px 10px minmax(260px,1fr) 10px ${w[1]}px`:`${w[0]}px 10px minmax(260px,1fr)`;clearTimeout(c._t);c._t=setTimeout(resizeAll,60)};apply();
+ c.querySelectorAll(':scope>.gut').forEach(g=>{g.onmousedown=e=>{e.preventDefault();const r=c.getBoundingClientRect(),i=+g.dataset.i;g.classList.add('on');document.body.classList.add('dragging');
+  const mv=ev=>{if(i==0)w[0]=Math.round(Math.max(200,Math.min(ev.clientX-r.left-17,r.width-(n==3?w[1]:0)-300)));else w[1]=Math.round(Math.max(240,Math.min(r.right-ev.clientX-17,r.width-w[0]-300)));apply()};
+  const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);g.classList.remove('on');document.body.classList.remove('dragging');localStorage.setItem('dt_split_'+key,JSON.stringify(w))};
+  document.addEventListener('mousemove',mv);document.addEventListener('mouseup',up)};
+  g.ondblclick=()=>{w=def.slice();localStorage.removeItem('dt_split_'+key);apply()}})}
+splitter('ft','ft',[300,350]);splitter('ord','ord',[360]);splitter('scgrid','sc',[300,330]);
 try{const hb=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),1000)'],{type:'text/javascript'})));let hbN=0;
  hb.onmessage=()=>{hbN++;if(!document.hidden)return;tick();ftBg();if(hbN%2==0)scPoll()}}catch(e){console.warn('keep-alive worker unavailable',e)}
 document.addEventListener('visibilitychange',()=>{if(scAuto)logAuto(document.hidden?'tab hidden: auto-trader kept running in the background':'tab visible again','mut')});
